@@ -2,7 +2,7 @@
 // 블랙홀이 하나면 빛의 운동은 x'' = -1.5 Rs h² x / r⁵ 로 정확합니다.
 // 가까이 모인 블랙홀은 각각의 휘어짐을 더해 근사합니다. 길이 단위는 무리에서 첫 블랙홀의 Rs.
 const makeLens = ({ gl, cam, sky, S, calm }) => {
-  const MAX = 4, u = { camL: { value: new THREE.Vector3() }, hole: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, gas: { value: new Float32Array(MAX) }, mark: { value: new Float32Array(MAX) }, num: { value: 1 }, RO: { value: 30 }, bend: { value: 1 }, axis: { value: new THREE.Vector3(.19, .98, .05).normalize() }, time: { value: 0 }, full: { value: 0 },
+  const MAX = 4, u = { camL: { value: new THREE.Vector3() }, hole: { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }, gas: { value: new Float32Array(MAX) }, mark: { value: new Float32Array(MAX) }, num: { value: 1 }, RO: { value: 30 }, bend: { value: 1 }, axis: { value: new THREE.Vector3(.19, .98, .05).normalize() }, time: { value: 0 }, soft: { value: 0 }, full: { value: 0 },
     vp: { value: new THREE.Matrix4() }, back: { value: null }, around: { value: null } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false,
     vertexShader: `#include <common>
@@ -16,7 +16,7 @@ const makeLens = ({ gl, cam, sky, S, calm }) => {
     }`,
     fragmentShader: `#include <common>
     #include <logdepthbuf_pars_fragment>
-    uniform vec3 camL,axis;uniform vec4 hole[4];uniform float gas[4],mark[4],time,RO,bend;uniform int num;uniform mat4 vp;uniform sampler2D back;uniform samplerCube around;varying vec3 vDir;
+    uniform vec3 camL,axis;uniform vec4 hole[4];uniform float gas[4],mark[4],time,RO,bend,soft;uniform int num;uniform mat4 vp;uniform sampler2D back;uniform samplerCube around;varying vec3 vDir;
     ${Surfaces.NOISE}
     vec3 sky(vec3 d){vec4 c=vp*vec4(d,0.);vec2 q=c.w>0.?c.xy/c.w:vec2(9.);
       vec3 a=textureCube(around,d).rgb,b=texture2D(back,q*.5+.5).rgb;return max(abs(q.x),abs(q.y))<1.?b:a;}
@@ -49,7 +49,7 @@ const makeLens = ({ gl, cam, sky, S, calm }) => {
         x=y;if(i==229)gone=true;
       }
       col=1.-exp(-col);
-      if(!gone)col+=tr*sky(normalize(mix(d,normalize(v),bend)));
+      if(!gone)col+=tr*sky(normalize(mix(d,normalize(v),bend*(1.-soft*smoothstep(.45,1.,length(cross(camL,d))/RO)))));
       gl_FragColor=vec4(col,1.);
     }` });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); quad.frustumCulled = false;
@@ -81,8 +81,9 @@ const makeLens = ({ gl, cam, sky, S, calm }) => {
       u.camL.value.copy(cam.position).sub(mid).divideScalar(rs); u.RO.value = RO; u.num.value = g.length; u.full.value = +full; mat.depthTest = !full;
       // 천체를 키워 그린 배율에서는 배경 빛을 휘지 않습니다 (실제로는 보이지 않을 만큼 작은 효과)
       u.bend.value = THREE.MathUtils.smoothstep(Math.min(...g.map(h => h.n.w.r * Gravity.AUKM / 6371 / h.rs)), .5, .98);
+      const wide = g[0].n.b.dark ? THREE.MathUtils.smoothstep(D, 60, 160) : 0; u.soft.value = wide; if (wide && S.focus !== 'dark') u.bend.value = 1; // 숨은 블랙홀의 단서: 키워 그린 크기 그대로 별빛을 휩니다
       g.forEach((h, i) => { const p = h.at.clone().sub(mid).divideScalar(rs); u.hole.value[i].set(p.x, p.y, p.z, h.rs / rs); u.gas.value[i] = h.n.w.gas || 0;
-        u.mark.value[i] = h.n.w.gas > .1 ? 0 : THREE.MathUtils.clamp(1 - (h.n.px - 14) / 30, 0, 1) * .9; });
+        u.mark.value[i] = h.n.w.gas > .1 || (h.n.b.dark && !S.found) ? 0 : THREE.MathUtils.clamp(1 - (h.n.px - 14) / 30, 0, 1) * .9; });
       quad.position.copy(mid); quad.scale.setScalar(full ? 1 : 2.1 * RO * rs * D / Math.sqrt(D * D - RO * RO)); quad.lookAt(cam.position); quad.updateMatrixWorld();
       gl.render(stage, cam);
     }

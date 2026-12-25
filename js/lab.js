@@ -155,7 +155,7 @@ const makeLab = app => {
   // 파편
   const DUST = 480, dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(DUST * 3), 3));
   const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: '#ffb27a', size: 2.4 * Math.min(devicePixelRatio || 1, 2), sizeAttenuation: false, transparent: true, opacity: .85, depthWrite: false, blending: THREE.AdditiveBlending }));
-  dust.frustumCulled = false; scene.add(dust);
+  dust.frustumCulled = dust.visible = false; scene.add(dust);
   function draw(c) {
     const a = dg.attributes.position, D = world.dust; D.forEach((q, i) => a.setXYZ(i, q.p[0] * AU - c.x, q.p[2] * AU - c.y, -q.p[1] * AU - c.z)); dg.setDrawRange(0, D.length); a.needsUpdate = true; dust.visible = D.length > 0;
     const put = (l, pts) => { const g = l.geometry.attributes.position; pts.slice(0, 400).forEach((p, i) => { const v = toView(p, AU).sub(c); g.setXYZ(i, v.x, v.y, v.z); }); l.geometry.setDrawRange(0, Math.min(400, pts.length)); g.needsUpdate = true; l.visible = true; };

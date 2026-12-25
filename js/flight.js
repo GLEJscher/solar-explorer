@@ -4,7 +4,7 @@ const Flight = (() => {
   const { G, KMS, AUKM, sub, len } = Gravity, DAY = 864e5;
   const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = len(a) || 1; return a.map(x => x / l); };
-  const body = id => BODIES.find(b => b.id === id), mu = id => G * (id === 'sun' ? 1 : Gravity.MASS[id] ?? body(id).m), rad = id => body(id).R / AUKM;
+  const body = id => id === 'dark' ? DARK : BODIES.find(b => b.id === id), mu = id => G * (id === 'sun' ? 1 : Gravity.MASS[id] ?? body(id).m), rad = id => (body(id).core || body(id).R) / AUKM;
   const pos = (id, t) => Motion.position(body(id), t), vel = (id, t) => sub(pos(id, t + DAY / 50), pos(id, t - DAY / 50)).map(x => x * 25);
   const soi = id => body(id).el[0][0] * (mu(id) / G) ** .4;             // 행성의 중력이 태양보다 앞서는 범위
   const near = (id, t) => ({ p: pos(id, t), v: vel(id, t) });
@@ -24,7 +24,8 @@ const Flight = (() => {
     const rate = (p, v, t) => { const q = near(target, t); return dot(sub(p, q.p), sub(v, q.v)); };
     let was = target ? rate(p, v, t) : 0; acc(p, t); hit = null;
     for (let n = 0; n < 12000 && t < T - 1; n++) {
-      const h = Math.min(.04 * step, (T - t) / DAY, 12), [p1, v1] = rk(p, v, t, h), dead = hit; let t1 = t + h * DAY;
+      let h = Math.min(.04 * step, (T - t) / DAY, Math.max(12, len(p) * 1.5)); if (target === 'dark') h = Math.min(h, .06 * len(sub(p, Motion.position(DARK, t))) / len(v)); // 작은 블랙홀을 건너뛰지 않게
+      const [p1, v1] = rk(p, v, t, h), dead = hit; let t1 = t + h * DAY;
       if (target && !skip) { const now = rate(p1, v1, t1);
         if (was < 0 && now >= 0 || dead === target) { let a = 0, b = h; for (let i = 0; i < 26; i++) { const m = (a + b) / 2, [x, y] = rk(p, v, t, m); rate(x, y, t + m * DAY) < 0 ? a = m : b = m; }
           const [x, y] = rk(p, v, t, b), tc = t + b * DAY, q = near(target, tc); lows.push({ t: tc, p: x, v: y, d: len(sub(x, q.p)), dv: len(sub(y, q.v)) }); }
@@ -46,7 +47,7 @@ const Flight = (() => {
 
   // 연료(km/s): 지구 300km 궤도에서 떠날 때, 행성에서 타원 궤도로 들어갈 때
   const leave = w => { const r = rad('earth') + 300 / AUKM, m = mu('earth'); return (Math.sqrt((w / KMS) ** 2 + 2 * m / r) - Math.sqrt(m / r)) * KMS; };
-  const top = (id, rp) => Math.max(rp, .08 * soi(id));
+  const top = (id, rp) => id === 'dark' ? Math.max(rp, 2e4 / AUKM) : Math.max(rp, .08 * soi(id)); // 들어갈 타원 궤도의 가장 먼 거리
   const enter = (id, rp, v) => { const m = mu(id), ra = top(id, rp); return Math.max(0, v - Math.sqrt(2 * m / rp - 2 * m / (rp + ra))) * KMS; }; // v: 가장 가까운 순간의 속도(AU/일)
   const enterFrom = (id, w) => { const rp = rad(id) * 1.15; return enter(id, rp, Math.sqrt((w / KMS) ** 2 + 2 * mu(id) / rp)); };
 
@@ -82,17 +83,40 @@ const Flight = (() => {
   function hyper(id, c) { const q = near(id, c.t), r = sub(c.p, q.p), v = sub(c.v, q.v), m = mu(id), H = cross(r, v), h = len(H), ev = cross(v, H).map((x, i) => x / m - r[i] / len(r)), e = len(ev);
     const P = unit(ev), Q = cross(unit(H), P), w = Math.sqrt(Math.max(1e-12, dot(v, v) - 2 * m / len(r))), k = Math.sqrt(Math.max(0, e * e - 1)); return { rp: h * h / m / (1 + e), B: P.map((x, i) => h / w * (k * x - Q[i]) / e) }; }
   // 조준: make(u)가 만든 출발 상태가 도착 순간 행성 옆 알맞은 거리를 지나도록 u를 고칩니다
-  function aim(make, u, id, tEnd, rp, gain) {
-    const days = s => (tEnd - s.t) / DAY, target = near(id, tEnd); let B = [0, 0, 0], arrive = null;
+  function solver(make, id, tEnd) {
+    const days = s => (tEnd - s.t) / DAY, target = near(id, tEnd); let arrive = null;
     const run = u => { const s = make(u), r = fly(s, days(s), id, { skip: id }); return r.crash ? null : r.path.at(-1); };
     const solve = (u, B) => { for (let n = 0; n < 9; n++) { const o = run(u); if (!o) return null; arrive = o; const e = sub(sub(o.p, target.p), B); if (len(e) < 2e-9) return u; const h = 2e-6, J = [0, 1, 2].map(i => { const w = [...u]; w[i] += h; const q = run(w); return q && sub(q.p, o.p).map(x => x / h); }); if (J.some(x => !x)) return null;
       const D = dot(J[0], cross(J[1], J[2])); if (Math.abs(D) < 1e-12) return null; const s = [dot(e, cross(J[1], J[2])), dot(e, cross(J[2], J[0])), dot(e, cross(J[0], J[1]))].map(x => x / D), l = len(s), c = l > .004 ? .004 / l : 1; u = u.map((x, i) => x - s[i] * c); } return len(sub(sub(arrive.p, target.p), B)) < 1e-6 ? u : null; };
-    u = solve(u, B); if (!u) return null; const w = sub(arrive.v, target.v), W = len(w), side = unit(cross(w, cross(target.p, target.v))); let best = null;
+    return { solve, days, target, get v() { return sub(arrive.v, target.v); } };
+  }
+  function aim(make, u, id, tEnd, rp, gain) {
+    const it = solver(make, id, tEnd), { solve, days, target } = it; u = solve(u, [0, 0, 0]); if (!u) return null; const w = it.v, W = len(w), side = unit(cross(w, cross(target.p, target.v))); let best = null;
     for (const q of gain ? [1, -1] : [1]) { const goal = side.map(x => x * q * rp * Math.sqrt(1 + 2 * mu(id) / (rp * W * W))); let off = goal, z = u;
       for (let i = 0; i < 8; i++) { z = solve(z, off); if (!z) break; const s = make(z), r = fly(s, days(s) + (gain ? 90 : 12), id); if (!r.ca || r.ca.d > soi(id) * 1.5) break;
         const h = hyper(id, r.ca), miss = Math.abs(h.rp - rp), e = r.path.at(-1), E = dot(e.v, e.v) / 2 - G / len(e.p);
         if (!r.crash && (!best || (gain && best.q !== q ? E > best.E : miss < best.miss))) best = { u: z, E, miss, d: h.rp, q }; if (miss < rp * .02) break; off = add(off, sub(goal, h.B)); } }
     return best;
   }
-  return { fly, at, launch, aimOf, burn, lambert, window, aim, leave, enter, top, soi, near, pos, vel, frame, hohmann, mu, rad, DAY, add, dot };
+  // 목성을 스쳐 먼 목적지로: 목성에 들어온 빠르기 그대로 방향만 꺾어 나가는 길을 찾습니다
+  const RJ = () => rad('jupiter'), bent = (vi, vo) => { const w = len(vi), c = dot(vi, vo) / w / len(vo), h = Math.acos(Math.max(-1, Math.min(1, c))) / 2, k = mu('jupiter') / w / w; return { rp: k * (1 / Math.sin(h) - 1), B: unit(sub(vo, vi.map(x => x * dot(vi, vo) / w / w))).map(x => -x * k / Math.tan(h)) }; };
+  function outward(id, p, v, w, t) { // 목성에서 빠르기 w로 떠나 id에 닿는 데 걸리는 날
+    let a = 6000, b = 90000, l; const f = T => { l = lambert(p, pos(id, t + T * DAY), T); return len(sub(l.v1, v)); }; if (f(a) < w || f(b) > w) return null;
+    for (let i = 0; i < 18; i++) { const m = (a + b) / 2; f(m) > w ? a = m : b = m; } f(b); return { T: b, vo: sub(l.v1, v) };
+  }
+  function sling(id, from, range) {
+    let best = null; const look = (a, d) => { if (a < 0 || a > range || d < 350 || d > 1100) return; const t = from + a * DAY, q = t + d * DAY, J = near('jupiter', q), e = near('earth', t), l = lambert(e.p, J.p, d), v = sub(l.v1, e.v), w = len(v) * KMS, c = leave(w); if (!(c < 9.5)) return;
+      const vi = sub(l.v2, J.v), o = outward(id, J.p, J.v, len(vi), q); if (!o) return; const { rp } = bent(vi, o.vo); if (rp < RJ() * 1.5) return; const score = c + o.T / 365.25 / 20; if (!best || score < best.score) best = { score, c, a, d, v, T: o.T, rp: rp / RJ() }; };
+    for (let a = 0; a <= range; a += 12) for (let d = 400; d <= 1000; d += 60) look(a, d);
+    if (best) for (const s of [5, 1.5]) { const { a, d } = best; for (let i = -3; i <= 3; i++) for (let j = -4; j <= 4; j++) look(a + i * s, d + j * s * 3); }
+    return best;
+  }
+  function aimVia(make, u, id, tJ) { // 출발 방향을 고쳐 목성을 알맞게 스치도록. 남는 오차는 비행 중에 고칩니다
+    const s = solver(make, 'jupiter', tJ); u = s.solve(u, [0, 0, 0]); if (!u) return null; const J = near('jupiter', tJ); let best = null, vi = s.v, o = outward(id, J.p, J.v, len(vi), tJ); if (!o) return null; let vo = o.vo, T = o.T;
+    for (let i = 0; i < 12; i++) { const { rp, B } = bent(vi, vo); if (rp < RJ() * 1.05) break; const z = s.solve(u, B); if (!z) break; u = z;
+      const r = fly(make(u), s.days(make(u)) + T * 1.15, id); if (r.crash || !r.ca) break; if (!best || r.ca.d < best.d) best = { u, d: r.ca.d, rp, t: r.ca.t }; if (r.ca.d < .2 * soi(id)) break;
+      const x = at(r.path, tJ + 90 * DAY), left = (r.ca.t - x.t) / DAY, l = lambert(x.p, pos(id, r.ca.t), left); vo = add(vo, sub(l.v1, x.v)); const k = len(vi) / len(vo); vo = vo.map(q => q * k); T = left + 90; }
+    return best;
+  }
+  return { sling, aimVia, fly, at, launch, aimOf, burn, lambert, window, aim, leave, enter, top, soi, near, pos, vel, frame, hohmann, mu, rad, DAY, add, dot };
 })();
