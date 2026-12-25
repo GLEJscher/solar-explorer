@@ -152,12 +152,12 @@ const Surfaces = (() => {
     stops.forEach(s => l.addColorStop(...s)); g.fillStyle = l; g.fillRect(0, 0, 256, 256);
     return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }); };
   const soft = color => sprite([[0, 'rgba(255,255,255,1)'], [.16, 'rgba(255,255,255,.8)'], [.24, 'rgba(255,255,255,.34)'], [.45, 'rgba(255,255,255,.09)'], [1, 'rgba(255,255,255,0)']], color);
-  const halo = () => sprite([[0, 'rgba(0,0,0,0)'], [.33, 'rgba(0,0,0,0)'], [.36, 'rgba(255,246,230,1)'], [.42, 'rgba(255,190,120,.75)'], [.62, 'rgba(255,120,60,.25)'], [1, 'rgba(255,90,40,0)']]);
+  const shell = () => sprite([[0, 'rgba(255,190,150,.05)'], [.5, 'rgba(255,150,110,.10)'], [.8, 'rgba(255,170,130,.32)'], [.92, 'rgba(190,215,255,.6)'], [1, 'rgba(160,190,255,0)']]);
   function glow() {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), l = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     [[0, 'rgba(255,240,215,1)'], [.16, 'rgba(255,214,150,.85)'], [.24, 'rgba(255,170,90,.38)'], [.45, 'rgba(255,125,60,.10)'], [1, 'rgba(255,100,40,0)']].forEach(s => l.addColorStop(...s));
     g.fillStyle = l; g.fillRect(0, 0, 256, 256);
     return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   }
-  return { body, air, rings, glow, soft, halo };
+  return { NOISE, body, air, rings, glow, soft, shell };
 })();

@@ -25,7 +25,11 @@ const Gravity = (() => {
 
   // 질량이 바뀌면 크기도 바뀝니다: 블랙홀은 질량에 비례, 별은 대략 질량의 0.8제곱
   const RS = 2 * G / C2, RSUN = 695700 / AUKM;
-  function resize(b) { if (b.kind === 'hole') b.r = RS * b.m; else if (b.kind === 'star' || b.id === 'sun') b.r = RSUN * b.m ** .8; }
+  const isStar = b => b.kind === 'star' || (b.id === 'sun' && !b.kind), compact = b => b.kind === 'hole' || b.kind === 'neutron';
+  function resize(b) {
+    if (b.kind === 'neutron' && b.m > 2.2) Object.assign(b, { kind: 'hole', like: 'hole', color: '#ff9c66' }); // 중성자별이 버틸 수 있는 한계
+    if (b.kind === 'hole') b.r = RS * b.m; else if (b.kind === 'neutron') b.r = 12 / AUKM; else if (isStar(b)) b.r = RSUN * b.m ** .8;
+  }
 
   class World {
     constructor(bodies) { this.b = bodies.map(b => ({ ...b, p: [...b.p], v: [...b.v] })); this.acc = null; this.dust = []; }
@@ -37,8 +41,8 @@ const Gravity = (() => {
     }
     // 닿거나 찢어지는 거리. 조석 파괴 거리 = 반지름 × (상대 질량 / 자기 질량)^(1/3)
     contact(A, B, d) {
-      const hA = A.kind === 'hole', hB = B.kind === 'hole';
-      if (hA && hB) return d < 3 * (A.r + B.r) ? 'plunge' : null;   // 최내 안정 궤도: 이 안에서는 돌지 못하고 떨어집니다
+      const hA = compact(A), hB = compact(B);
+      if (hA && hB) return d < Math.max(A.r + B.r, 3 * RS * (A.m + B.m)) ? 'plunge' : null;   // 최내 안정 궤도: 이 안에서는 돌지 못하고 떨어집니다
       const [w, l] = hA || (!hB && A.m >= B.m) ? [A, B] : [B, A];
       return d < A.r + B.r ? 'touch' : d < l.r * Math.cbrt(w.m / l.m) ? 'torn' : null;
     }
@@ -67,14 +71,25 @@ const Gravity = (() => {
       this.safe = 0.022 * Math.sqrt(tight);    // 가장 가까운 쌍의 움직임에 맞춘 안전한 시간 간격
     }
     merge() {                                 // 합치기: 운동량을 지킵니다. 블랙홀은 언제나 삼키는 쪽
-      const [A, B, how] = this.hit, aWins = (A.kind === 'hole') !== (B.kind === 'hole') ? A.kind === 'hole' : A.m >= B.m, [w, l] = aWins ? [A, B] : [B, A];
-      const wasted = how === 'torn' && w.kind === 'hole';   // 찢어진 천체는 절반쯤만 붙잡히고 나머지는 흩어집니다
+      const [A, B, how] = this.hit, rank = b => b.kind === 'hole' ? 2 : b.kind === 'neutron' ? 1 : 0, aWins = rank(A) !== rank(B) ? rank(A) > rank(B) : A.m >= B.m, [w, l] = aWins ? [A, B] : [B, A];
+      const wasted = how === 'torn' && compact(w);   // 찢어진 천체는 절반쯤만 붙잡히고 나머지는 흩어집니다
       if (wasted) { this.rt = l.r * Math.cbrt(w.m / l.m); this.shred(l); }
       const eat = wasted ? l.m / 2 : l.m, m = w.m + eat, all = w.m + l.m;
       w.p = w.p.map((x, i) => (x * w.m + l.p[i] * eat) / m); w.v = w.v.map((x, i) => (x * w.m + l.v[i] * eat) / m);
-      const lost = how === 'plunge' ? .2 * w.m * l.m / all : 0; // 중력파로 사라지는 질량: 질량이 같으면 약 5%
-      if (w.kind !== 'hole' && w.kind !== 'star' && w.id !== 'sun') w.r = Math.cbrt(w.r ** 3 + l.r ** 3);
+      const lost = how === 'plunge' ? .8 * (w.m * l.m) ** 2 / all ** 3 : 0; // 중력파로 사라지는 질량: 질량이 같으면 약 5%
+      if (compact(w) && !compact(l)) w.gas = 1;              // 삼킨 물질은 뜨거운 원반이 됩니다
+      if (!compact(w) && !isStar(w)) w.r = Math.cbrt(w.r ** 3 + l.r ** 3);
       w.m = m - lost; resize(w); this.b.splice(this.b.indexOf(l), 1); this.acc = null; return [w, l, how, lost];
+    }
+    // 초신성: 태양의 8배가 넘는 별은 핵이 무너지며 폭발합니다. 껍질은 빛의 1~3% 속도로 날아가 버립니다
+    explode(b) {
+      if (!isStar(b) || b.m < 8) return null;
+      const M = b.m, r = b.r, hole = M >= 20;
+      for (let i = 0; i < 480; i++) { let u; do u = [0, 1, 2].map(() => Math.random() * 2 - 1); while (len(u) > 1 || len(u) < .1); const l = len(u), s = (3000 + 7000 * Math.random() ** .5) / KMS;
+        this.dust.push({ p: b.p.map((x, k) => x + u[k] / l * r * 1.1), v: b.v.map((x, k) => x + u[k] / l * s), n: 0, rt: r }); }
+      this.dust.splice(0, this.dust.length - 480);
+      Object.assign(b, hole ? { kind: 'hole', like: 'hole', color: '#ff9c66', m: .3 * M } : { kind: 'neutron', like: 'sun', color: '#a9c8ff', m: 1.4 });
+      delete b.fuse; delete b.m0; resize(b); this.acc = null; return { lost: M - b.m, hole };
     }
     // 파편: 찢어지는 순간 각 조각은 원래 속도를 유지한 채 저마다의 궤도로 흩어집니다
     shred(l, n = 240) {
@@ -91,7 +106,7 @@ const Gravity = (() => {
           let near = Infinity, x = 0, y = 0, z = 0;                     // 큰 천체는 이미 h만큼 나아갔으므로 그때 위치로 되돌려 씁니다
           for (const b of big) {
             const dx = b.p[0] - b.v[0] * back - q.p[0], dy = b.p[1] - b.v[1] * back - q.p[1], dz = b.p[2] - b.v[2] * back - q.p[2], d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
-            if (b.kind === 'hole') { if (d > 2 * q.rt) q.out = true; else if (q.out && d < 1.5 * q.rt) return false; } // 되돌아온 조각은 서로 부딪혀 삼켜진 것으로 봅니다
+            if (compact(b)) { if (d > 2 * q.rt) q.out = true; else if (q.out && d < 1.5 * q.rt) return false; } // 되돌아온 조각은 서로 부딪혀 삼켜진 것으로 봅니다
             if (d < b.r * (b.kind === 'hole' ? 3 : 1)) return false;
             const k = G * b.m / (d2 * d); near = Math.min(near, 1 / k); x += k * dx; y += k * dy; z += k * dz;
           }
@@ -158,5 +173,5 @@ const Gravity = (() => {
     }
     save() { return this.b.map(b => ({ ...b, p: [...b.p], v: [...b.v] })); }
   }
-  return { G, C, KMS, AUKM, MASS, RS, resize, World, solar, sub, len };
+  return { G, C, KMS, AUKM, MASS, RS, resize, isStar, World, solar, sub, len };
 })();
