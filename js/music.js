@@ -7,7 +7,10 @@ const Music = (() => {
   // ctx는 실제 재생용이거나 점검용(OfflineAudioContext)
   function build(ctx) {
     const out = ctx.createGain(), limit = ctx.createDynamicsCompressor(), room = ctx.createConvolver(), wet = ctx.createGain(), dry = ctx.createGain(), rate = ctx.sampleRate;
-    out.connect(limit); const loud = ctx.createGain(); loud.gain.value = 1.5; limit.connect(loud); loud.connect(ctx.destination); limit.threshold.value = -16; limit.ratio.value = 5;
+    out.connect(limit); const loud = ctx.createGain(); loud.gain.value = 1.35 / 2; limit.connect(loud);
+    // 볼륨을 끝까지 올려도 찢어지지 않도록 큰 소리만 둥글게 눌러 줍니다
+    const soft = ctx.createWaveShaper(), curve = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const u = (i / 2048 - 1) * 2, a = Math.abs(u); curve[i] = Math.sign(u) * (a < .6 ? a : .6 + .35 * Math.tanh((a - .6) / .35)); }
+    soft.curve = curve; loud.connect(soft); soft.connect(ctx.destination); limit.threshold.value = -16; limit.ratio.value = 5;
     // 넓은 공간의 울림: 서서히 잦아드는 잡음
     const n = rate * 6, ir = ctx.createBuffer(2, n, rate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const u = i / n; y += (Math.random() * 2 - 1 - y) * (.5 - .42 * u); d[i] = y * (1 - u) ** 2.6 * Math.min(1, i / (rate * .03)); } }
@@ -35,6 +38,9 @@ const Music = (() => {
       while (bellAt < end) { bell(bellAt); if (Math.random() < .35) bell(bellAt + .45); bellAt += 3.5 + Math.random() * 6; } } };
   }
 
+  const KEY = 'solar-explorer-volume';
+  let vol = .8; try { const v = parseFloat(localStorage.getItem(KEY)); if (v >= 0 && v <= 1) vol = v; } catch { /* 저장할 수 없는 환경 */ }
+  const level = () => 1.3 * vol * vol;                    // 귀에 고르게 느껴지도록 제곱
   let ctx = null, song = null, on = false, timer = 0, rest = 0;
   const feed = () => song.until(ctx.currentTime + 4);
   function wake() { clearTimeout(rest); ctx.resume(); clearInterval(timer); timer = setInterval(feed, 1000); feed(); }
@@ -42,10 +48,11 @@ const Music = (() => {
   function set(next) {
     on = next;
     if (!ctx) { if (!on) return on; const A = window.AudioContext || window.webkitAudioContext; if (!A) return on = false; ctx = new A(); song = build(ctx); song.out.gain.value = 0; }
-    if (on) wake(); const g = song.out.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(on ? .8 : 0, t, .25); // 부드럽게 켜고 끕니다
+    if (on) wake(); const g = song.out.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(on ? level() : 0, t, .25); // 부드럽게 켜고 끕니다
     if (!on) rest = setTimeout(sleep, 1500);
     return on;
   }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (ctx && on) document.hidden ? sleep() : wake(); }); // 다른 탭을 보는 동안은 쉽니다
-  return { set, build, get on() { return on; }, get state() { return ctx?.state; } };
+  function volume(v) { vol = Math.min(1, Math.max(0, v)); try { localStorage.setItem(KEY, vol); } catch { /* 저장할 수 없는 환경 */ } if (on) { const g = song.out.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(level(), t, .05); } }
+  return { set, build, volume, get vol() { return vol; }, get on() { return on; }, get state() { return ctx?.state; } };
 })();

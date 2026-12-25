@@ -50,6 +50,8 @@ dd{text-align:right;font-variant-numeric:tabular-nums}
 #time{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;padding:6px 10px}
 #time label{display:flex;align-items:center;gap:10px}
 #speed{width:150px;height:44px;margin:0;accent-color:var(--ink)}
+#sound{display:inline-flex;align-items:center;gap:8px}
+#volume{width:90px;height:44px;margin:0;accent-color:var(--ink)}
 #rate{width:9.6em;font-size:15px}
 #date{height:44px;width:116px;padding:0 10px;text-align:center;border:0;border-radius:10px;background:#ffffff14;font-variant-numeric:tabular-nums}
 #hour{width:3em;font-variant-numeric:tabular-nums}
@@ -84,7 +86,7 @@ button:disabled{opacity:.4;cursor:default}
   #act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
   #card:has(#form:not([hidden])),#card:has(#fly:not([hidden])){max-height:38%}#form,#fly{margin:8px 0 0}
   #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
-  #zoom{display:none}#time label{order:2}#music{order:3}
+  #zoom{display:none}#time label{order:2}#sound{order:3}
 }
 @media(max-width:480px){#speed{width:110px}#rate{width:8em;font-size:14px}#time{padding:6px}#time button{padding:0 11px}#hour{display:none}}
 </style>
@@ -131,7 +133,7 @@ button:disabled{opacity:.4;cursor:default}
     <button id="back">되감기</button><button id="play">멈춤</button>
     <label><input id="speed" type="range" min="0" max="5" step="1" aria-label="시간 속도"><span id="rate"></span></label>
     <input id="date" type="text" inputmode="numeric" autocomplete="off" aria-label="날짜, 예: 1969-07-20" title="날짜를 입력하고 Enter"><span id="hour"></span><button id="now">지금</button><output id="age" hidden></output>
-    <button id="music" aria-pressed="false" title="배경 음악 켜고 끄기 (M)">음악</button>
+    <span id="sound"><button id="music" aria-pressed="false" title="배경 음악 켜고 끄기 (M)">음악</button><input id="volume" type="range" min="0" max="100" step="1" aria-label="음악 볼륨" title="음악 볼륨" hidden></span>
     <span id="zoom"><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">+</button></span>
   </div>
 </div>

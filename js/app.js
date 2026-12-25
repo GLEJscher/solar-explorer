@@ -281,7 +281,8 @@ el.onpointerup = e => { ptr.delete(e.pointerId); pinch = 0; if (lab.aiming) retu
 el.onpointercancel = e => { lab.cancel(); ptr.delete(e.pointerId); pinch = 0; };
 el.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0012)); }, { passive: false });
 function pick(x, y) { let best = null, bd = 1e9; for (const n of nodes) if (n.seen || n.px >= 60) { const d = Math.hypot(x - n.sx, y - n.sy) - Math.max(n.px, 14); if (d < 0 && d < bd) { bd = d; best = n; } } return best; }
-$('music').onclick = () => $('music').setAttribute('aria-pressed', Music.set(!Music.on));
+$('music').onclick = () => { const on = Music.set(!Music.on); $('music').setAttribute('aria-pressed', on); $('volume').hidden = !on; };
+$('volume').value = Music.vol * 100; $('volume').oninput = e => { Music.volume(e.target.value / 100); e.target.setAttribute('aria-valuetext', `${e.target.value}%`); };
 $('in').onclick = () => zoom(.7); $('out').onclick = () => zoom(1.43);
 addEventListener('keydown', e => {
   if (e.target.matches('input,select') || e.ctrlKey || e.metaKey || e.altKey) return;
