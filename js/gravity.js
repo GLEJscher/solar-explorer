@@ -11,7 +11,7 @@ const Gravity = (() => {
   function solar(ms) {
     const h = 0.01, D = 864e5, find = id => BODIES.find(b => b.id === id);
     const state = f => { const p = f(ms), a = f(ms - h * D), b = f(ms + h * D); return { p, v: b.map((x, i) => (x - a[i]) / (2 * h)) }; };
-    const list = BODIES.filter(b => b.el).map(b => ({ id: b.id, m: MASS[b.id], r: b.R / AUKM, ...state(t => Motion.position(b, t)) }));
+    const list = BODIES.filter(b => b.el).map(b => ({ id: b.id, m: MASS[b.id] ?? b.m, r: b.R / AUKM, ...state(t => Motion.position(b, t)) }));
     const earth = list.find(b => b.id === 'earth'), mo = state(Motion.moon), f = MASS.moon / (MASS.moon + MASS.earth);
     const moon = { id: 'moon', m: MASS.moon, r: find('moon').R / AUKM, p: earth.p.map((x, i) => x + mo.p[i] * (1 - f)), v: earth.v.map((x, i) => x + mo.v[i] * (1 - f)) };
     earth.p = earth.p.map((x, i) => x - mo.p[i] * f); earth.v = earth.v.map((x, i) => x - mo.v[i] * f);

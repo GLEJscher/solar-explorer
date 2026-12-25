@@ -208,7 +208,7 @@ const makeLab = app => {
     save: keep => L.on ? { ...snap(), id, t0: L.t0, count, keep } : null,
     // 화면 중심: 기준 천체, 없으면 마지막 자리(태양이 사라진 경우)나 무게중심
     anchor() { const w = anchorId && world.get(anchorId); if (w) anchorAt = [...w.p]; else if (!anchorId && world.b.length && ['twin', 'eight', 'merge'].includes(id)) anchorAt = center(); return toView(anchorAt, AU); },
-    icon: w => ICON[w.kind] || SELF[w.id],
+    icon: w => ICON[w.kind] || SELF[w.id] || (w.m > 2e-5 ? 7.5 : 5.5),
     light(w) { let best = null, f = 0; for (const s of world.b) if (s !== w && Gravity.isStar(s)) { const x = s.m / len(sub(s.p, w.p)) ** 2; if (x > f) { f = x; best = s; } } return best; },
     closest() { const w = world.get(S.focus === 'all' ? anchorId : S.focus); return w?.kind === 'hole' ? 7 * w.r * AU : 0; },
     tick, trail, draw, down, move, up, cancel, pick, panel, live, load,
