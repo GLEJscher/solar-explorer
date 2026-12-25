@@ -26,7 +26,7 @@ const Surfaces = (() => {
   }`;
   const F = body => `#include <common>
   #include <logdepthbuf_pars_fragment>
-  uniform vec3 sunL,camL,tint;uniform float time,shell;uniform sampler2D map;varying vec3 vP;varying vec2 vUv;
+  uniform vec3 sunL,camL,tint;uniform float time,shell,dim,fine;uniform sampler2D map;varying vec3 vP;varying vec2 vUv;
   ${NOISE}
   ${body}`;
   const LD = '\n#include <logdepthbuf_fragment>\n';
@@ -69,7 +69,7 @@ const Surfaces = (() => {
     float day=smoothstep(-.10,.16,nl)*(.25+.75*max(nl,0.));day=mix(max(nl,0.),day,hasAir);
     #ifdef BUMP
     vec3 t=normalize(sunL-p*nl+1e-4);float e=.006;float sl=(relief(p)-relief(normalize(p+t*e)))/e;
-    day*=clamp(1.+sl*-BUMP,.25,1.9);
+    day*=mix(1.,clamp(1.+sl*-BUMP,.25,1.9),fine);
     #endif
     #ifdef EARTH
     float cl=smoothstep(.50,.74,fbm(p*vec3(3.2,5.4,3.2)+fbm(p*4.+time*.004)*1.5+vec3(time*.006,0.,0.)-.25));
@@ -83,12 +83,13 @@ const Surfaces = (() => {
     #ifdef RINGSHADOW
     if(p.y*sunL.y<0.){vec3 q=p-sunL*(p.y/sunL.y);day*=1.-.78*ringA(length(q));}
     #endif
+    day*=dim;
     float rim=pow(1.-max(dot(p,v),0.),3.);
     c=c*(day*EXPO+.012)+lights+hasAir*tint*rim*day*.55;
     gl_FragColor=vec4(pow(clamp(c,0.,1.),vec3(.92)),1.);}`;
 
   const uni = (tint, map, air) => ({ sunL: { value: new THREE.Vector3(1, 0, 0) }, camL: { value: new THREE.Vector3(0, 0, 9) }, tint: { value: new THREE.Color(tint) },
-    map: { value: map || null }, time: { value: 0 }, shell: { value: 1 }, hasAir: { value: air ? 1 : 0 } });
+    map: { value: map || null }, time: { value: 0 }, shell: { value: 1 }, dim: { value: 1 }, fine: { value: 1 }, hasAir: { value: air ? 1 : 0 } });
   const mat = (u, frag, extra) => new THREE.ShaderMaterial(Object.assign({ uniforms: u, vertexShader: V, fragmentShader: F(frag) }, extra));
 
   function ramp(stops) { // 남극에서 북극까지의 색띠
@@ -115,14 +116,16 @@ const Surfaces = (() => {
     neptune: ['#2f55b0', '#3c66c4', '#4a77d6', '#3f6bcb', '#5583df', '#4672d2', '#3a60bb'],
   };
   function body(b) {
-    const gas = (warp, detail, more = {}) => mat(uni(b.air ? b.air[0] : b.color, ramp(RAMPS[b.id]), b.air), KIND.gas + SHADE,
+    const gas = (warp, detail, more = {}) => mat(uni(b.air ? b.air[0] : b.color, ramp(RAMPS[b.like || b.id]), b.air), KIND.gas + SHADE,
       { defines: Object.assign({ WARP: warp, DETAIL: detail, EXPO: '.96' }, more) });
-    switch (b.id) {
+    switch (b.like || b.id) {
+      case 'hole': return mat(uni('#000'), `void main(){ ${LD} gl_FragColor=vec4(0.,0.,0.,1.);}`);
       case 'sun': return mat(uni(b.color), `void main(){ ${LD}
         vec3 p=normalize(vP),v=normalize(camL-vP);float n=fbm(p*7.+vec3(0.,time*.05,time*.03)),g=fbm(p*34.+n*2.-time*.06);
         float mu=max(dot(p,v),0.);float spots=smoothstep(.70,.78,fbm(p*3.4+11.))*smoothstep(.75,.45,abs(p.y));
         vec3 c=mix(vec3(1.,.47,.13),vec3(1.,.93,.74),clamp(n*.75+g*.7-.1,0.,1.));c*=1.-.62*spots;
-        c=c*(.55+.62*pow(mu,.55))+vec3(.12,.05,.0);gl_FragColor=vec4(c,1.);}`);
+        c=c*(.55+.62*pow(mu,.55))+vec3(.12,.05,.0);
+        gl_FragColor=vec4(mix(c,(c.r*.45+c.g*.35+c.b*.2)*tint*1.25,TINT),1.);}`, { defines: { TINT: b.kind ? '.85' : '0.' } });
       case 'mercury': return mat(uni('#a89c92'), KIND.rock + SHADE, { defines: { BUMP: '.16' } });
       case 'moon': return mat(uni('#b9b5ae'), KIND.moon + SHADE, { defines: { BUMP: '.16' } });
       case 'mars': return mat(uni(b.air[0], null, 1), KIND.mars + SHADE, { defines: { BUMP: '.13' } });
@@ -138,18 +141,23 @@ const Surfaces = (() => {
     return mat(u, `void main(){ ${LD}
       vec3 q=vP*shell,rd=normalize(q-camL);vec3 near=camL-rd*dot(camL,rd);float d=length(near);
       float a=clamp((shell-d)/(shell-1.),0.,1.);a=a*a;a*=smoothstep(-.25,.45,dot(near/d,sunL));
-      gl_FragColor=vec4(tint*a*.85,1.);}`, { side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); };
+      gl_FragColor=vec4(tint*a*.85*dim,1.);}`, { side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); };
   const rings = () => mat(uni('#dcc9a0'), `void main(){ ${LD}
       float r=length(vP.xy),a=ringA(r);if(a<.01)discard;
       vec3 p=vec3(vP.x,0.,-vP.y);float b=dot(p,sunL);float d=length(p-sunL*b);
       float sh=b<0.?smoothstep(.95,1.02,d):1.;float back=sunL.y*camL.y<0.?.42:1.;
       vec3 c=mix(vec3(.55,.47,.38),vec3(.93,.85,.70),smoothstep(.2,.9,a))*(.86+.24*vn(vec3(r*30.,2.,5.)));
       gl_FragColor=vec4(c*(sh*back*.97+.03),a);}`, { side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  const sprite = (stops, color = '#fff') => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), l = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    stops.forEach(s => l.addColorStop(...s)); g.fillStyle = l; g.fillRect(0, 0, 256, 256);
+    return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }); };
+  const soft = color => sprite([[0, 'rgba(255,255,255,1)'], [.16, 'rgba(255,255,255,.8)'], [.24, 'rgba(255,255,255,.34)'], [.45, 'rgba(255,255,255,.09)'], [1, 'rgba(255,255,255,0)']], color);
+  const shell = () => sprite([[0, 'rgba(255,190,150,.05)'], [.5, 'rgba(255,150,110,.10)'], [.8, 'rgba(255,170,130,.32)'], [.92, 'rgba(190,215,255,.6)'], [1, 'rgba(160,190,255,0)']]);
   function glow() {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), l = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     [[0, 'rgba(255,240,215,1)'], [.16, 'rgba(255,214,150,.85)'], [.24, 'rgba(255,170,90,.38)'], [.45, 'rgba(255,125,60,.10)'], [1, 'rgba(255,100,40,0)']].forEach(s => l.addColorStop(...s));
     g.fillStyle = l; g.fillRect(0, 0, 256, 256);
     return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   }
-  return { body, air, rings, glow };
+  return { NOISE, body, air, rings, glow, soft, shell };
 })();

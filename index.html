@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>태양계 탐험기</title>
-<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감거나 되감고, 보기 좋은 크기와 실제 비율을 오가며 비교한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, planetarium.">
+<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#060507;--ink:#f6f1ea;--dim:#b9b0a8;--panel:#17131acc;--line:#ffffff24}
@@ -55,6 +55,18 @@ dd{text-align:right;font-variant-numeric:tabular-nums}
 #hour{width:3em;font-variant-numeric:tabular-nums}
 #hour:empty{display:none}
 #play{min-width:66px}
+#lab{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:6px;scrollbar-width:none}
+#lab>*,#kinds button{flex:none}#lab span{padding:0 4px;color:var(--dim)}
+#kinds{display:flex;gap:4px}#lab #kinds{padding:0;color:var(--ink)}
+select{height:44px;padding:0 10px;font:inherit;border:0;border-radius:10px;background:#2b2530;color:inherit}
+button:disabled{opacity:.4;cursor:default}
+#age{min-width:7em;text-align:center;font-variant-numeric:tabular-nums}
+#act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}#act label,#act input,#extra{grid-column:1/-1;margin:0}
+#act label{display:flex;justify-content:space-between;margin-bottom:-8px}#mass{width:100%;height:36px;accent-color:var(--ink)}
+#aim{position:fixed;left:0;top:0;padding:4px 10px;border-radius:8px;background:var(--ink);color:#17131a;font-size:14px;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;left:50%;top:128px;width:max-content;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;pointer-events:none}
+#toast p{margin:0;padding:8px 16px;border-radius:10px;background:var(--ink);color:#17131a;font-weight:500;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;word-break:keep-all}
+.aim .tag{pointer-events:none}
 #zoom{display:flex;gap:4px}#zoom button{width:44px;padding:0;font-size:20px}
 @media(max-width:860px){
   #head{padding:12px 16px}h1{font-size:20px}.seg button{padding:0 10px;font-size:15px}
@@ -62,6 +74,7 @@ dd{text-align:right;font-variant-numeric:tabular-nums}
   #foot{padding:0 10px 10px;gap:6px}
   #card{right:10px;left:10px;top:auto;bottom:calc(var(--foot,170px) + 6px);width:auto;max-height:46%;padding:12px 16px;border-radius:14px}
   h2{font-size:26px}#text{margin:6px 0 0;font-size:15px;line-height:1.45}
+  #act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
   #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
   #zoom{display:none}#time label{order:2}
 }
@@ -73,28 +86,44 @@ dd{text-align:right;font-variant-numeric:tabular-nums}
 <div id="tags"></div>
 <div id="head">
   <h1>태양계 탐험기</h1>
-  <div class="seg" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
-  <p id="hint" hidden>크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.</p>
+  <div class="seg" role="group" aria-label="모드"><button id="tour">탐험</button><button id="test">중력 실험</button></div>
+  <div class="seg" id="size" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
+  <p id="hint" role="status" hidden></p>
 </div>
 <section id="card" hidden aria-live="off">
   <header><h2 id="name"></h2><button id="more" aria-controls="info">자세히</button></header>
   <p id="text"></p>
+  <div id="act" hidden>
+    <label for="mass">질량 <output id="times"></output></label>
+    <input id="mass" type="range" step="0.1">
+    <button id="halt">멈춰 세우기</button><button id="kill">없애기</button><button id="extra"></button>
+  </div>
   <dl id="info"></dl>
 </section>
 <div id="foot">
   <div id="nav" role="group" aria-label="천체로 이동"></div>
+  <div id="lab" role="group" aria-label="중력 실험 도구" hidden>
+    <select id="scene" aria-label="예시 장면"></select>
+    <span>던지기</span><span id="kinds"></span>
+    <button id="undo">되돌리기</button><button id="reset">처음으로</button>
+  </div>
   <div id="time" role="group" aria-label="시간 조절">
     <button id="back">되감기</button><button id="play">멈춤</button>
     <label><input id="speed" type="range" min="0" max="5" step="1" aria-label="시간 속도"><span id="rate"></span></label>
-    <input id="date" type="text" inputmode="numeric" autocomplete="off" aria-label="날짜, 예: 1969-07-20" title="날짜를 입력하고 Enter"><span id="hour"></span><button id="now">지금</button>
+    <input id="date" type="text" inputmode="numeric" autocomplete="off" aria-label="날짜, 예: 1969-07-20" title="날짜를 입력하고 Enter"><span id="hour"></span><button id="now">지금</button><output id="age" hidden></output>
     <span id="zoom"><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">+</button></span>
   </div>
 </div>
+<div id="toast" role="status"></div>
+<div id="aim" hidden></div>
 <div id="wait">우주를 펼치는 중이에요</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="js/data.js"></script>
 <script src="js/motion.js"></script>
+<script src="js/gravity.js"></script>
 <script src="js/surfaces.js"></script>
+<script src="js/blackhole.js"></script>
+<script src="js/lab.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
