@@ -17,7 +17,7 @@ const toView = (p, k) => new V3(p[0] * k, p[2] * k, -p[1] * k); // 황도 좌표
 const size = id => id === 'all' ? reach(30) : radius(byId[id]);
 
 // ── 상태
-const LAB_SPEEDS = [[86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [7889400, '1초에 석 달'], [31557600, '1초에 1년'], [315576000, '1초에 10년']];
+const LAB_SPEEDS = [[.1, '10배 느리게'], [1, '실시간'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [7889400, '1초에 석 달'], [31557600, '1초에 1년'], [315576000, '1초에 10년']];
 const speeds = () => lab.on ? LAB_SPEEDS : SPEEDS;
 const SPEEDS = [[1, '실시간'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [31557600, '1초에 1년']];
 const MIN = Date.UTC(1000, 0, 1), MAX = Date.UTC(3000, 0, 1);
@@ -95,7 +95,7 @@ const place = id => id === 'all' ? (lab.on ? lab.anchor() : node.sun.pos) : node
 // ── 이동
 let flight = null, morph = null;
 function go(id, k) {
-  if (lab.on) k ??= clamp(S.k * size(S.focus) / size(id), .004, 1e9); // 실험 중에는 보던 배율을 유지합니다
+  if (lab.on) k ??= clamp(S.k * size(S.focus) / size(id), 1e-8, 1e9); // 실험 중에는 보던 배율을 유지합니다
   k ??= id === 'all' ? (W < H ? 2.5 : 1.75) : id === 'sun' ? 5 : id === 'saturn' ? 7.5 : 4.6;
   const changed = id !== S.focus;
   const from = { pos: center.clone(), dist: S.k * size(S.focus), yaw: S.yaw, pitch: S.pitch };
@@ -230,7 +230,7 @@ function live() {
 }
 function bar() {
   $('play').textContent = S.playing ? '멈춤' : '재생'; $('back').setAttribute('aria-pressed', S.back);
-  $('speed').value = S.speed; $('rate').textContent = speeds()[S.speed][1] + (S.back && !lab.on ? ' 거꾸로' : ''); $('speed').setAttribute('aria-valuetext', $('rate').textContent);
+  $('speed').max = speeds().length - 1; $('speed').value = S.speed; $('rate').textContent = speeds()[S.speed][1] + (S.back && !lab.on ? ' 거꾸로' : ''); $('speed').setAttribute('aria-valuetext', $('rate').textContent);
   $('nice').setAttribute('aria-pressed', !S.real); $('real').setAttribute('aria-pressed', S.real); 
   $('hint').hidden = !S.real && !lab.on; if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
   $('tour').setAttribute('aria-pressed', !lab.on); $('test').setAttribute('aria-pressed', lab.on);
@@ -252,7 +252,7 @@ $('nice').onclick = () => scale(false); $('real').onclick = () => scale(true);
 $('more').onclick = () => { S.open = !S.open; more(); };
 function more() { $('card').classList.toggle('open', S.open); $('more').textContent = S.open ? '접기' : '자세히'; $('more').setAttribute('aria-expanded', S.open); layout(); }
 
-const zoom = f => { if (flight) return; S.k = clamp(S.k * f, S.focus === 'all' ? (lab.on ? .004 : .12) : 1.35, reach(30) * 5 / size(S.focus)); };
+const zoom = f => { if (flight) return; S.k = clamp(S.k * f, S.focus === 'all' ? (lab.on ? 1e-8 : .12) : 1.35, reach(30) * 5 / size(S.focus)); };
 const turn = (dx, dy) => { const c = flight || S; c.yaw -= dx * .0055; c.pitch = clamp(c.pitch + dy * .0055, -1.5, 1.5); };
 const el = $('sky'), ptr = new Map(); let moved = 0, pinch = 0;
 el.oncontextmenu = e => e.preventDefault();
@@ -290,7 +290,7 @@ const ro = new ResizeObserver(layout); ro.observe(document.body); ro.observe($('
 
 // ── 탐험과 중력 실험을 오갑니다
 let keep = null;
-const lab = makeLab({ S, $, node, nodes, byId, scene, cam, toView, AU, N, V3, clamp, ease, addNode, dropNode, makeLine, go, bar, panel, list, center, size: () => [W, H], calm,
+const lab = makeLab({ S, $, node, nodes, byId, scene, cam, toView, AU, N, V3, clamp, ease, addNode, dropNode, makeLine, go, bar, panel, list, center, size: () => [W, H], sizeOf: size, calm,
   tilt(p) { if (S.pitch >= p) return; if (calm) S.pitch = p; else flight = { from: { pos: place(S.focus).clone(), dist: S.k * size(S.focus), yaw: S.yaw, pitch: S.pitch }, yaw: S.yaw, pitch: p, t: 0 }; },
   view(k, pitch) { flight = null; S.focus = 'all'; S.k = k * (W < H ? 1.5 : 1); if (pitch) S.pitch = pitch; } });
 function mode(on, saved) {
