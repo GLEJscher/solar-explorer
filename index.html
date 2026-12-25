@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>태양계 탐험기</title>
-<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 질량, 거리, 물, 공기를 골라 나만의 행성을 만들어 태양계에 넣을 수 있다. 우주선 임무에서는 출발 날짜와 속도를 골라 화성, 금성, 목성까지 날아간다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
+<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 질량, 거리, 물, 공기를 골라 나만의 행성을 만들어 태양계에 넣을 수 있다. 우주선 임무에서는 출발 날짜와 속도를 골라 화성, 금성, 목성까지 날아간다. 태양계 바깥에는 단서를 따라 찾아가는 숨은 블랙홀이 있다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#060507;--ink:#f6f1ea;--dim:#b9b0a8;--panel:#17131acc;--line:#ffffff24}
@@ -69,6 +69,7 @@ button:disabled{opacity:.4;cursor:default}
 #title{height:44px;padding:0 12px;border:0;border-radius:10px;background:#ffffff14}#form select{width:100%}
 .dials{margin:12px 0}.dials label{display:grid;grid-template-columns:auto 1fr;font-size:15px}.dials output{text-align:right;font-variant-numeric:tabular-nums}
 .dials input{grid-column:1/-1;width:100%;height:28px;margin:0 0 4px;accent-color:var(--ink)}#new{background:var(--panel)}#new:hover{background:#3a333f}
+#clue{background:var(--panel)}#seek{width:100%;margin:0 0 14px;background:var(--ink);color:#17131a}
 #fly{margin:0 0 14px}#fly select{width:100%}#fire:not(:disabled){background:var(--ink);color:#17131a}
 .fuel{display:grid;grid-template-columns:auto 1fr;margin:12px 0;font-size:15px}.fuel output{text-align:right;font-variant-numeric:tabular-nums}
 #tank{grid-column:1/-1;height:8px;margin-top:4px;border-radius:4px;background:linear-gradient(90deg,var(--ink) var(--left),#ff8d6b 0 calc(var(--left) + var(--use)),#ffffff24 0)}
@@ -83,7 +84,7 @@ button:disabled{opacity:.4;cursor:default}
   #foot{padding:0 10px 10px;gap:6px}
   #card{right:10px;left:10px;top:auto;bottom:calc(var(--foot,170px) + 6px);width:auto;max-height:46%;padding:12px 16px;border-radius:14px}
   h2{font-size:26px}#text{margin:6px 0 0;font-size:15px;line-height:1.45}
-  #act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
+  #seek{margin:8px 0 0}#act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
   #card:has(#form:not([hidden])),#card:has(#fly:not([hidden])){max-height:38%}#form,#fly{margin:8px 0 0}
   #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
   #zoom{display:none}#time label{order:2}#sound{order:3}
@@ -100,10 +101,12 @@ button:disabled{opacity:.4;cursor:default}
   <div class="seg" id="size" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
   <button id="new">행성 만들기</button>
   <p id="hint" role="status" hidden></p>
+  <button id="clue" hidden>못 찾겠어요</button>
 </div>
 <section id="card" hidden aria-live="off">
   <header><h2 id="name"></h2><button id="more" aria-controls="info">자세히</button></header>
   <p id="text"></p>
+  <button id="seek" hidden></button>
   <div id="act" hidden>
     <label for="mass">질량 <output id="times"></output></label>
     <input id="mass" type="range" step="0.1">
@@ -150,6 +153,7 @@ button:disabled{opacity:.4;cursor:default}
 <script src="js/blackhole.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/maker.js"></script>
+<script src="js/secret.js"></script>
 <script src="js/trip.js"></script>
 <script src="js/music.js"></script>
 <script src="js/app.js"></script>
