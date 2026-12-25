@@ -59,7 +59,7 @@ three.js와 글꼴을 CDN에서 불러오므로 인터넷 연결이 필요합니
 | `js/planet.js` | 행성 생성: 고른 값으로 크기, 기온, 물의 상태, 색을 계산 |
 | `js/maker.js` | 행성 만들기 화면 |
 | `js/surfaces.js` | 행성 표면, 대기, 고리 셰이더 |
-| `js/music.js` | 배경 음악: 녹음 파일 없이 Web Audio로 실시간 생성 |
+| `js/music.js` | 배경 음악: 직접 지은 오르간 곡을 녹음 파일 없이 Web Audio로 실시간 연주 |
 | `js/app.js` | 화면, 카메라, 조작 |
 
 ## 정확도

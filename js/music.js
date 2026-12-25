@@ -1,41 +1,71 @@
-// 4) 배경 음악: 녹음 파일 없이 브라우저가 실시간으로 만듭니다. 화음과 종소리의 순서는 들을 때마다 다릅니다.
+// 4) 배경 음악: 녹음 파일 없이 브라우저가 직접 지은 곡을 실시간으로 연주합니다. 약 3분마다 처음으로 돌아갑니다.
 const Music = (() => {
-  const hz = n => 440 * 2 ** ((n - 69) / 12), pick = a => a[Math.floor(Math.random() * a.length)];
-  // 낮은 음부터 넓게 벌린 화음 (MIDI 번호). 어느 순서로 이어져도 어울리는 네 가지
-  const CHORDS = [[38, 45, 54, 61, 64], [35, 42, 54, 57, 61], [31, 43, 50, 59, 66], [33, 45, 52, 59, 64]], BELLS = [74, 76, 78, 81, 83, 86, 88, 90], SPAN = 15;
+  const hz = n => 440 * 2 ** ((n - 69) / 12);
+  // 직접 지은 곡 (라단조, 느린 6/8박). 화음 하나가 12칸(6초)이고, 화음 8개가 한 단락입니다.
+  // [베이스, 화음(MIDI 번호), 멜로디 [시작 칸, 음, 길이]]
+  const STEP = .5, BLOCK = 12 * STEP;
+  const VERSE = [
+    [38, [53, 57, 62, 64], [[0, 69, 8], [8, 72, 4]]], [34, [53, 58, 62, 65], [[0, 74, 9], [9, 72, 3]]],
+    [33, [53, 57, 60, 65], [[0, 69, 8], [8, 65, 4]]], [36, [52, 55, 60, 62], [[0, 67, 12]]],
+    [43, [53, 58, 62, 67], [[0, 70, 8], [8, 74, 4]]], [41, [53, 57, 62, 69], [[0, 77, 9], [9, 76, 3]]],
+    [34, [53, 58, 62, 65], [[0, 74, 8], [8, 70, 4]]], [33, [52, 57, 62, 64], [[0, 74, 6], [6, 73, 6]], [52, 57, 61, 64]]];
+  const RISE = [
+    [34, [58, 62, 65, 70], [[0, 77, 8], [8, 74, 4]]], [36, [55, 60, 64, 67], [[0, 79, 9], [9, 76, 3]]],
+    [38, [57, 62, 65, 69], [[0, 81, 12]]], [33, [57, 60, 65, 72], [[0, 84, 6], [6, 81, 6]]],
+    [43, [58, 62, 67, 70], [[0, 82, 8], [8, 79, 4]]], [34, [58, 62, 65, 70], [[0, 77, 8], [8, 74, 4]]],
+    [36, [55, 60, 64, 67], [[0, 76, 8], [8, 79, 4]]], [38, [57, 62, 64, 69], [[0, 74, 12]]]];
+  // 조용한 시작 → 물결 → 절정 → 가라앉음. 숫자는 단락의 처음과 끝에서의 세기
+  const FORM = [[VERSE, .15, .35], [VERSE, .4, .7], [RISE, .75, 1], [VERSE, .5, .12]], TURN = [0, 2, 1, 3, 2, 4, 3, 5, 4, 3, 2, 1];
 
   // ctx는 실제 재생용이거나 점검용(OfflineAudioContext)
   function build(ctx) {
-    const out = ctx.createGain(), limit = ctx.createDynamicsCompressor(), room = ctx.createConvolver(), wet = ctx.createGain(), dry = ctx.createGain(), rate = ctx.sampleRate;
-    out.connect(limit); const loud = ctx.createGain(); loud.gain.value = 1.35 / 2; limit.connect(loud);
+    const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; }, rate = ctx.sampleRate;
+    const out = gain(1), limit = ctx.createDynamicsCompressor(), loud = gain(1.35 / 2), soft = ctx.createWaveShaper(), curve = new Float32Array(4097);
+    limit.threshold.value = -14; limit.ratio.value = 3; limit.attack.value = .03; limit.release.value = .6;
     // 볼륨을 끝까지 올려도 찢어지지 않도록 큰 소리만 둥글게 눌러 줍니다
-    const soft = ctx.createWaveShaper(), curve = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const u = (i / 2048 - 1) * 2, a = Math.abs(u); curve[i] = Math.sign(u) * (a < .6 ? a : .6 + .35 * Math.tanh((a - .6) / .35)); }
-    soft.curve = curve; loud.connect(soft); soft.connect(ctx.destination); limit.threshold.value = -16; limit.ratio.value = 5;
-    // 넓은 공간의 울림: 서서히 잦아드는 잡음
-    const n = rate * 6, ir = ctx.createBuffer(2, n, rate);
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const u = i / n; y += (Math.random() * 2 - 1 - y) * (.5 - .42 * u); d[i] = y * (1 - u) ** 2.6 * Math.min(1, i / (rate * .03)); } }
-    room.buffer = ir; wet.gain.value = .9; dry.gain.value = .5; room.connect(wet); wet.connect(out); dry.connect(out);
-    const bus = ctx.createGain(); bus.connect(room); bus.connect(dry);
-    // 우주 바람: 낮게 거른 잡음이 천천히 오르내립니다
-    const len = rate * 8, noise = ctx.createBuffer(1, len, rate), d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), air = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
-    src.buffer = noise; src.loop = true; low.type = 'lowpass'; low.frequency.value = 320; low.Q.value = 1.5; air.gain.value = .02; lfo.frequency.value = .045; depth.gain.value = 170;
-    lfo.connect(depth); depth.connect(low.frequency); src.connect(low); low.connect(air); air.connect(bus); src.start(); lfo.start();
+    for (let i = 0; i < 4097; i++) { const u = (i / 2048 - 1) * 2, a = Math.abs(u); curve[i] = Math.sign(u) * (a < .6 ? a : .6 + .35 * Math.tanh((a - .6) / .35)); }
+    soft.curve = curve; out.connect(limit); limit.connect(loud); loud.connect(soft); soft.connect(ctx.destination);
+    // 성당처럼 넓은 울림: 서서히 잦아들며 어두워지는 잡음
+    const room = ctx.createConvolver(), n = rate * 5, ir = ctx.createBuffer(2, n, rate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const u = i / n; y += (Math.random() * 2 - 1 - y) * (.55 - .47 * u); d[i] = y * (1 - u) ** 3 * Math.min(1, i / (rate * .02)); } }
+    room.buffer = ir; const wet = gain(.8), dry = gain(.6), bus = gain(1); bus.connect(room); room.connect(wet); wet.connect(out); bus.connect(dry); dry.connect(out);
 
-    function voice(f, t, hold, level, type, pan, rise = 4) {
-      const g = ctx.createGain(), p = ctx.createStereoPanner(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(900, t); lp.frequency.linearRampToValueAtTime(3200, t + hold * .6); lp.frequency.linearRampToValueAtTime(700, t + hold + 7);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + rise); g.gain.setValueAtTime(level, t + hold); g.gain.linearRampToValueAtTime(0, t + hold + 7); p.pan.value = pan;
-      for (const cents of [-5, 5]) { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents + Math.random() * 2; o.connect(lp); o.start(t); o.stop(t + hold + 7.1); }
-      lp.connect(g); g.connect(p); p.connect(bus);
+    const wave = a => ctx.createPeriodicWave(new Float32Array(a.length + 1), new Float32Array([0, ...a]));
+    const PIPE = wave([1, .55, .22, .3, .06, .1, .02, .09]), FLUTE = wave([1, .22, .1, .04]), PEDAL = wave([1, .7, .4, .25, .12, .08]);
+    // 길게 이어지는 소리: 오르간, 현, 멜로디
+    function hold(w, m, t, len, level, { pan = 0, rise = .15, fall = .5, cut = 2500, spread = 4, wob = 0 } = {}) {
+      const g = gain(0), p = ctx.createStereoPanner(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; p.pan.value = pan;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + Math.min(rise, len)); g.gain.setValueAtTime(level, t + len); g.gain.setTargetAtTime(0, t + len, fall / 4);
+      const end = t + len + fall * 2;
+      for (const c of spread ? [-spread, spread] : [0]) { const o = ctx.createOscillator(); if (typeof w === 'string') o.type = w; else o.setPeriodicWave(w); o.frequency.value = hz(m); o.detune.value = c;
+        if (wob) { const l = ctx.createOscillator(), d = gain(0); l.frequency.value = 4.6; d.gain.setValueAtTime(0, t + .8); d.gain.linearRampToValueAtTime(wob, t + 2); l.connect(d); d.connect(o.detune); l.start(t); l.stop(end); }
+        o.connect(f); o.start(t); o.stop(end); }
+      f.connect(g); g.connect(p); p.connect(bus);
     }
-    function bell(t) { const f = hz(pick(BELLS)), p = ctx.createStereoPanner(); p.pan.value = Math.random() * 1.4 - .7; p.connect(bus);
-      for (const [k, a, s] of [[1, .16, 5], [2.01, .045, 2.6], [3.98, .015, 1.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .02); g.gain.exponentialRampToValueAtTime(1e-4, t + s); o.connect(g); g.connect(p); o.start(t); o.stop(t + s + .1); } }
-
-    let chordAt = ctx.currentTime + .1, bellAt = chordAt + .6, last = null;
+    // 피아노처럼 치고 사라지는 소리
+    function strike(m, t, level, pan = 0) {
+      const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(bus);
+      for (const [k, a, s] of [[1, 1, 4.5], [2.003, .42, 3], [3.01, .16, 1.8], [4.03, .08, 1.1]]) { const o = ctx.createOscillator(), g = gain(0); o.frequency.value = hz(m) * k; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level * a, t + .012); g.gain.exponentialRampToValueAtTime(1e-4, t + s); o.connect(g); g.connect(p); o.start(t); o.stop(t + s + .05); }
+    }
+    function block(chord, t, x, first) { // x: 세기 0~1
+      const [root, notes, tune, next] = chord, late = () => Math.random() * .012;
+      const pads = next ? [[notes, 0, 6], [next, 6, 6]] : [[notes, 0, 12]];
+      for (const [ns, at, len] of pads) ns.forEach((m, i) => { const pan = (i - 1.5) * .3;
+        hold(PIPE, m, t + at * STEP, len * STEP, .028 + .03 * x, { pan, rise: first ? .5 : .9, fall: 1.4, cut: 700 + 2600 * x * x });
+        if (x > .45) hold('sawtooth', m + 12, t + at * STEP, len * STEP, .02 * (x - .45) / .55, { pan: -pan, rise: 2, fall: 2, cut: 900 + 1500 * x, spread: 9 }); });
+      hold(PEDAL, root, t, BLOCK, .05 + .075 * x, { rise: .5, fall: 1, cut: 500 + 500 * x });
+      if (x > .7) hold(PEDAL, root - 12 < 26 ? root + 12 : root - 12, t, BLOCK, .06 * x, { rise: .5, fall: 1, cut: 500 });
+      for (const [at, m, len] of tune) { const s = t + at * STEP;
+        if (x < .72) strike(m, s + late(), .13 + .06 * x, .1);
+        if (x > .36) hold(FLUTE, m, s, len * STEP * .97, .1 * Math.min(1, (x - .2) / .5), { rise: .12, fall: .7, cut: 3500, wob: 5 });
+        if (x > .85) hold(PIPE, m + 12, s, len * STEP * .97, .028, { rise: .2, fall: .8, cut: 4000 }); }
+      if (x > .33) { const k = Math.min(1, (x - .25) / .5); // 물결처럼 오르내리는 반주
+        for (let i = 0; i < 12; i++) { const ns = next && i > 5 ? next : notes, j = TURN[i], m = ns[j % 4] + 12 * (j >> 2) + 12; hold(PIPE, m, t + i * STEP + late(), STEP * .7, (i % 6 ? .034 : .046) * k, { pan: i % 2 ? .35 : -.35, rise: .03, fall: .5, cut: 1200 + 2200 * x, spread: 0 }); } }
+      else for (const [i, j] of [[3, 1], [6, 2], [9, 3]]) strike((next && i > 5 ? next : notes)[j], t + i * STEP + late(), .05, -.25);
+    }
+    let at = ctx.currentTime + .1, count = 0;
     return { out, until(end) { // end초까지의 소리를 미리 예약
-      while (chordAt < end) { const c = last ? pick(CHORDS.filter(x => x !== last)) : CHORDS[0]; const rise = last ? 4 : 1; last = c; // 작은 스피커에서도 들리도록 위쪽 음은 한 옥타브 높여 겹칩니다
-        c.forEach((m, i) => { const pan = i ? (i % 2 ? -.45 : .45) : 0; voice(hz(m), chordAt, SPAN - 2, i ? .07 : .08, i ? 'triangle' : 'sine', pan, rise); if (i > 1) voice(hz(m + 12), chordAt, SPAN - 2, .075, 'triangle', -pan, rise * 1.3); }); chordAt += SPAN; }
-      while (bellAt < end) { bell(bellAt); if (Math.random() < .35) bell(bellAt + .45); bellAt += 3.5 + Math.random() * 6; } } };
+      while (at < end) { const [part, a, b] = FORM[(count >> 3) % FORM.length], i = count % 8; block(part[i], at, a + (b - a) * i / 7, !count); at += BLOCK; count++; } } };
   }
 
   const KEY = 'solar-explorer-volume';
