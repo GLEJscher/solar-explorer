@@ -211,7 +211,7 @@ const makeLab = app => {
     icon: w => ICON[w.kind] || SELF[w.id] || (w.m > 2e-5 ? 7.5 : 5.5),
     light(w) { let best = null, f = 0; for (const s of world.b) if (s !== w && Gravity.isStar(s)) { const x = s.m / len(sub(s.p, w.p)) ** 2; if (x > f) { f = x; best = s; } } return best; },
     closest() { const w = world.get(S.focus === 'all' ? anchorId : S.focus); return w?.kind === 'hole' ? 7 * w.r * AU : 0; },
-    tick, trail, draw, down, move, up, cancel, pick, panel, live, load,
+    toast, tick, trail, draw, down, move, up, cancel, pick, panel, live, load,
   };
   return L;
 };
