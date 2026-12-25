@@ -21,8 +21,8 @@ const LAB_SPEEDS = [[.1, '10배 느리게'], [1, '실시간'], [3600, '1초에 1
 const speeds = () => lab.on ? LAB_SPEEDS : SPEEDS;
 const SPEEDS = [[1, '실시간'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [31557600, '1초에 1년']];
 const MIN = Date.UTC(1000, 0, 1), MAX = Date.UTC(3000, 0, 1);
-const S = Object.assign({ t: Date.now(), playing: !calm, back: false, speed: 3, real: false, focus: 'all', k: 1.75, yaw: -1.2, pitch: 0.62, open: false, lab: null, made: null }, window.claude?.hot?.data);
-window.claude?.hot?.snapshot?.(() => ({ ...S, made: maker.save(), lab: lab.save(keep) }));
+const S = Object.assign({ t: Date.now(), playing: !calm, back: false, speed: 3, real: false, focus: 'all', k: 1.75, yaw: -1.2, pitch: 0.62, open: false, lab: null, trip: null, made: null }, window.claude?.hot?.data);
+window.claude?.hot?.snapshot?.(() => ({ ...S, made: maker.save(), trip: trip.on ? { ...trip.save(), stay } : null, lab: lab.save(keep) }));
 blend = S.real ? 1 : 0;
 let moonT = S.t;
 
@@ -96,18 +96,18 @@ const place = id => id === 'all' ? (lab.on ? lab.anchor() : node.sun.pos) : node
 const maker = makeMaker({ S, $, node, byId, addNode, dropNode, aim, go: id => go(id), list: () => list(), panel: () => panel(), more: () => more(), lab: () => mode(true),
   calmDown(b) { while (S.speed > 1 && b.el && 36525 * 360 / b.el[3][1] * 86400 / SPEEDS[S.speed][0] < 12) S.speed--; bar(); } }); // 한 바퀴가 너무 빨리 지나가지 않게
 BODIES.forEach(addNode);
-if (S.focus !== 'all' && !byId[S.focus] && !S.lab) S.focus = 'all';
+if (S.focus !== 'all' && !byId[S.focus] && !S.lab && !S.trip) S.focus = 'all';
 
 // ── 이동
 let flight = null, morph = null;
 function go(id, k) {
-  if (lab.on) k ??= clamp(S.k * size(S.focus) / size(id), 1e-8, 1e9); // 실험 중에는 보던 배율을 유지합니다
+  if (lab.on || trip.on) k ??= clamp(S.k * size(S.focus) / size(id), 1e-8, 1e9); // 실험 중에는 보던 배율을 유지합니다
   k ??= id === 'all' ? (W < H ? 2.5 : 1.75) : id === 'sun' ? 5 : id === 'saturn' || byId[id].look?.ring ? 7.5 : 4.6;
   const changed = id !== S.focus;
   const from = { pos: center.clone(), dist: S.k * size(S.focus), yaw: S.yaw, pitch: S.pitch };
   S.focus = id; S.k = k;
-  let yaw = S.yaw, pitch = lab.on ? S.pitch : id === 'all' ? .62 : id === 'saturn' || byId[id].look?.ring ? .3 : .16;
-  if (!lab.on && id !== 'all' && id !== 'sun') yaw = lonOf(id) + Math.PI + .7; // 햇빛 받는 쪽에서 보기
+  let yaw = S.yaw, pitch = lab.on || trip.on ? S.pitch : id === 'all' ? .62 : id === 'saturn' || byId[id].look?.ring ? .3 : .16;
+  if (!lab.on && !trip.on && id !== 'all' && id !== 'sun') yaw = lonOf(id) + Math.PI + .7; // 햇빛 받는 쪽에서 보기
   yaw = from.yaw + wrap(yaw - from.yaw);
   if (calm) { S.yaw = yaw; S.pitch = pitch; flight = null; }
   else flight = { from, yaw, pitch, t: 0 };
@@ -119,8 +119,8 @@ const center = new V3(); let lastLon = null, lastId = null;
 
 // ── 매 프레임
 function step(dt) {
-  const rate = S.playing && !lab.aiming ? speeds()[S.speed][0] * (S.back && !lab.on ? -1 : 1) : 0;
-  if (lab.on) lab.tick(rate * dt / 86400, dt); else S.t += rate * dt * 1000;
+  const rate = S.playing && !lab.aiming ? speeds()[S.speed][0] * (S.back && !lab.on && !trip.on ? -1 : 1) : 0;
+  if (lab.on) lab.tick(rate * dt / 86400, dt); else if (trip.on) trip.advance(rate * dt * 1000, dt); else S.t += rate * dt * 1000;
   if (!lab.on) if (S.t <= MIN || S.t >= MAX) { S.t = clamp(S.t, MIN, MAX); if (S.playing) { S.playing = false; bar(); } }
   if (morph) { morph.t = Math.min(1, morph.t + dt / 2.6); blend = lerp(morph.a, morph.b, ease(morph.t)); if (morph.t === 1) morph = null; }
   // 너무 빠르면 깜빡이므로 달의 공전과 자전은 보이는 속도를 제한합니다
@@ -133,6 +133,7 @@ function step(dt) {
   }
   else for (const n of nodes) {
     const b = n.b;
+    if (b.kind === 'ship') { n.au = trip.at(); n.r = Math.hypot(...n.au); n.pos.copy(toView(n.au, AU)); continue; }
     if (b.el) { n.au = Motion.position(b, S.t); n.r = Math.hypot(...n.au); n.pos.copy(toView(n.au, reach(n.r) / n.r)); }
     if (b.parent) { const m = Motion.moon(moonT), r = Math.hypot(...m), d = moonReach(r); n.au = node.earth.au.map((v, i) => v + m[i]); n.r = Math.hypot(...n.au); n.off = Math.atan2(m[1], m[0]);
       n.pos.copy(node.earth.pos).add(toView(m, d / r)); n.ang = n.off + Math.PI; }
@@ -140,8 +141,8 @@ function step(dt) {
   }
 
   // 카메라: 초점을 원점에 두어 실제 비율에서도 떨림이 없습니다
-  if (!lab.on && lastId === S.focus && S.focus !== 'all' && S.focus !== 'sun') { const d = wrap(lonOf(S.focus) - lastLon), c = clamp(d, -.6 * dt, .6 * dt); S.yaw += c; if (flight) { flight.yaw += c; } }
-  lastId = S.focus; lastLon = lab.on || S.focus === 'all' || S.focus === 'sun' ? 0 : lonOf(S.focus);
+  if (!lab.on && !trip.on && lastId === S.focus && S.focus !== 'all' && S.focus !== 'sun') { const d = wrap(lonOf(S.focus) - lastLon), c = clamp(d, -.6 * dt, .6 * dt); S.yaw += c; if (flight) { flight.yaw += c; } }
+  lastId = S.focus; lastLon = lab.on || trip.on || S.focus === 'all' || S.focus === 'sun' ? 0 : lonOf(S.focus);
   const target = place(S.focus); let dist = S.k * size(S.focus);
   center.copy(target);
   if (flight) {
@@ -163,9 +164,10 @@ function step(dt) {
   for (const n of nodes) {
     let R = radius(n.b), dim = 1; const m = n.mesh; n.at = n.pos.clone().sub(center); const far = cam.position.distanceTo(n.at);
     if (lab.on) R = Math.max(n.w.r * AU, lab.icon(n.w) * far / pxf); // 멀리서도 보이게 최소 크기를 줍니다
+    if (trip.on) R = Math.max(R, (n.b.id === 'ship' ? 3 : lab.icon(n.b)) * far / pxf);
     if (n.b.kind === 'hole') { R = Math.max(2.598 * n.w.r * AU, lab.icon(n.w) * far / pxf); m.visible = false; } // 그림자 크기. 실제 그리기는 blackhole.js
     n.R = R;
-    if (n.b.id === 'moon') m.visible = !lab.on || !node.earth || S.focus === 'moon' || n.pos.distanceTo(node.earth.pos) / far * pxf > 9;
+    if (n.b.id === 'moon') m.visible = !lab.on && !trip.on || !node.earth || S.focus === 'moon' || n.pos.distanceTo(node.earth.pos) / far * pxf > 9;
     m.position.copy(n.at); m.quaternion.copy(n.axis).multiply(q.setFromAxisAngle(Y, n.ang)); m.scale.set(R, R * (n.b.flat || 1), R);
     sun.copy(n.pos).negate(); if (lab.on) { const s = lab.light(n.w); if (s) sun.copy(toView(Gravity.sub(s.p, n.w.p), 1)); else { sun.copy(cam.position); dim = .3; } }
     if (sun.lengthSq() < 1e-24) sun.set(1, 0, 0); sun.normalize(); eye.copy(cam.position).sub(n.at).divideScalar(R);
@@ -184,7 +186,7 @@ function step(dt) {
       n.line.material.opacity = close ? clamp((dist / R - 6) / 40, .12, .8) : .8;
     }
   }
-  if (lab.on) lab.draw(center);
+  if (lab.on) lab.draw(center); if (trip.on) trip.draw(center);
   cam.layers.set(0); gl.render(scene, cam);
   if (lab.on) lens.draw(nodes, clock);
   // 궤도선은 실제 빛이 아니므로 휘지 않게 마지막에 덧그립니다
@@ -219,6 +221,7 @@ function tags() {
 // ── 화면 글자
 const km = n => Math.round(n).toLocaleString('ko-KR');
 function panel() {
+  $('fly').hidden = !trip.on; if (trip.on) { $('card').hidden = $('text').hidden = false; $('act').hidden = $('form').hidden = true; trip.render(); layout(); return; }
   const b = byId[S.focus], box = $('info'); $('card').hidden = !b; layout();
   $('act').hidden = !lab.on; $('text').hidden = lab.on; $('form').hidden = lab.on || !b?.made;
   if (!b) return;
@@ -231,7 +234,7 @@ function panel() {
   live();
 }
 function live() {
-  if (lab.on) return lab.live();
+  if (lab.on) return lab.live(); if (trip.on && trip.playable()) trip.render();
   const n = node[S.focus];
   if (n?.r && $('far')) { const m = n.r * 8.316746; $('far').textContent = `${Math.round(n.r * 14959.78707).toLocaleString('ko-KR')}만 km`;
     $('light').textContent = m < 60 ? `${Math.floor(m)}분 ${Math.floor(m % 1 * 60)}초` : `${Math.floor(m / 60)}시간 ${Math.floor(m % 60)}분`; }
@@ -243,18 +246,18 @@ function bar() {
   $('play').textContent = S.playing ? '멈춤' : '재생'; $('back').setAttribute('aria-pressed', S.back);
   $('speed').max = speeds().length - 1; $('speed').value = S.speed; $('rate').textContent = speeds()[S.speed][1] + (S.back && !lab.on ? ' 거꾸로' : ''); $('speed').setAttribute('aria-valuetext', $('rate').textContent);
   $('nice').setAttribute('aria-pressed', !S.real); $('real').setAttribute('aria-pressed', S.real); 
-  $('hint').hidden = !S.real && !lab.on; if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
-  $('tour').setAttribute('aria-pressed', !lab.on); $('test').setAttribute('aria-pressed', lab.on);
-  $('new').hidden = $('size').hidden = $('back').hidden = $('date').hidden = $('hour').hidden = $('now').hidden = lab.on; $('lab').hidden = $('age').hidden = !lab.on;
+  $('hint').hidden = !S.real && !lab.on && !trip.on; if (trip.on) $('hint').textContent = '흰 선은 앞으로 갈 길이에요. 출발 날짜와 속도, 방향을 바꿔 목적지와 만나게 해보세요.'; else if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
+  $('voyage').setAttribute('aria-pressed', trip.on); $('play').disabled = trip.on && !trip.playable(); $('date').disabled = trip.on; $('tour').setAttribute('aria-pressed', !lab.on && !trip.on); $('test').setAttribute('aria-pressed', lab.on);
+  $('new').hidden = $('size').hidden = $('back').hidden = $('now').hidden = lab.on || trip.on; $('date').hidden = $('hour').hidden = lab.on; $('lab').hidden = $('age').hidden = !lab.on;
 }
 let IDS;
 function list() { IDS = ['all', ...nodes.map(n => n.b.id)]; $('nav').replaceChildren(...IDS.map(id => { const e = document.createElement('button'), i = document.createElement('i'), b = byId[id]; e.dataset.id = id; i.className = b?.look?.ring ? 'saturn' : id; if (b) i.style.setProperty('--c', b.color); e.append(i, b ? b.name : '전체'); e.onclick = () => go(id); return e; })); nav(); }
 function nav() { for (const e of $('nav').children) { const on = e.dataset.id === S.focus; e.setAttribute('aria-pressed', on); if (on) $('nav').scrollTo({ left: e.offsetLeft - $('nav').clientWidth / 2 + e.offsetWidth / 2, behavior: calm ? 'auto' : 'smooth' }); } }
 
 // ── 조작
-$('play').onclick = () => { S.playing = !S.playing; bar(); };
+$('play').onclick = () => { if (trip.on && !trip.playable()) return; S.playing = !S.playing; bar(); };
 $('back').onclick = () => { S.back = !S.back; S.playing = true; bar(); };
-$('speed').oninput = e => { S.speed = +e.target.value; S.playing = true; bar(); };
+$('speed').oninput = e => { S.speed = +e.target.value; S.playing = !trip.on || trip.playable(); bar(); };
 $('now').onclick = () => { S.t = moonT = Date.now(); live(); };
 $('date').onchange = e => { const [, y, m, d] = (e.target.value.match(/^\s*(\d{3,4})\D+(\d{1,2})\D+(\d{1,2})\D*$/) || []).map(Number); e.target.blur();
   if (!y || m < 1 || m > 12 || d < 1 || d > 31) return live(); const x = new Date(S.t); x.setFullYear(y, m - 1, d); S.t = moonT = clamp(+x, MIN, MAX); live(); };
@@ -263,7 +266,7 @@ $('nice').onclick = () => scale(false); $('real').onclick = () => scale(true);
 $('more').onclick = () => { S.open = !S.open; more(); };
 function more() { $('card').classList.toggle('open', S.open); $('more').textContent = S.open ? '접기' : '자세히'; $('more').setAttribute('aria-expanded', S.open); layout(); }
 
-const zoom = f => { if (flight) return; S.k = clamp(S.k * f, lab.on && lab.closest() ? lab.closest() / size(S.focus) : S.focus === 'all' ? (lab.on ? 1e-8 : .12) : 1.35, reach(30) * 5 / size(S.focus)); };
+const zoom = f => { if (flight) return; S.k = clamp(S.k * f, lab.on && lab.closest() ? lab.closest() / size(S.focus) : S.focus === 'all' ? (lab.on || trip.on ? 1e-8 : .12) : 1.35, reach(30) * 5 / size(S.focus)); };
 const turn = (dx, dy) => { const c = flight || S; c.yaw -= dx * .0055; c.pitch = clamp(c.pitch + dy * .0055, -1.5, 1.5); };
 const el = $('sky'), ptr = new Map(); let moved = 0, pinch = 0;
 el.oncontextmenu = e => e.preventDefault();
@@ -306,14 +309,25 @@ const lens = makeLens({ gl, cam, sky, S, calm });
 const lab = makeLab({ S, $, node, nodes, byId, scene, cam, toView, AU, N, V3, clamp, ease, addNode, dropNode, makeLine, go, bar, panel, list, center, size: () => [W, H], sizeOf: size, calm,
   tilt(p) { if (S.pitch >= p) return; if (calm) S.pitch = p; else flight = { from: { pos: place(S.focus).clone(), dist: S.k * size(S.focus), yaw: S.yaw, pitch: S.pitch }, yaw: S.yaw, pitch: p, t: 0 }; },
   view(k, pitch) { flight = null; S.focus = 'all'; S.k = k * (W < H ? 1.5 : 1); if (pitch) S.pitch = pitch; } });
+let stay = null;
+function voyage(on, saved) {
+  if (on === trip.on) return; if (on) mode(false);
+  flight = morph = null;
+  if (on) { stay = saved?.stay || { t: S.t, k: S.k, focus: S.focus, speed: S.speed, pitch: S.pitch, playing: S.playing, back: S.back }; S.back = false; blend = 1; trip.enter(saved); }
+  else { trip.leave(); Object.assign(S, stay); stay = null; blend = S.real ? 1 : 0; moonT = S.t; $('text').textContent = ''; }
+  bar(); list(); panel(); live();
+}
 function mode(on, saved) {
+  if (on) voyage(false);
   if (on === lab.on) return;
   flight = morph = null;
   if (on) { keep ??= { t: S.t, k: S.k, focus: S.focus, speed: S.speed, pitch: S.pitch }; blend = 1; lab.enter(saved); }
   else { lab.leave(); Object.assign(S, keep, { playing: S.playing }); keep = null; blend = S.real ? 1 : 0; moonT = S.t; }
   bar(); list(); panel(); live();
 }
-$('tour').onclick = () => mode(false); $('test').onclick = () => mode(true);
+const trip = makeTrip({ S, $, scene, cam, toView, AU, node, byId, addNode, dropNode, bar, panel, go: (id, k) => go(id, k), size: () => [W, H], floor: () => floor, toast: t => lab.toast(t),
+  view(k, pitch) { flight = null; S.focus = 'all'; S.k = k * (W < H ? 1.7 : 1); S.pitch = pitch; nav(); } });
+$('voyage').onclick = () => voyage(true); $('tour').onclick = () => { voyage(false); mode(false); }; $('test').onclick = () => mode(true);
 
 let last = performance.now(), clock = 0, tick = 0;
 function loop(now) {
@@ -324,6 +338,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 if (!window.claude?.hot?.data && W < H) S.k = 2.5;
-bar(); list(); more(); panel(); if (S.lab) { const saved = S.lab; S.lab = null; keep = saved.keep; mode(true, saved); } step(0); $('wait').remove(); requestAnimationFrame(loop);
-window.solar = { S, go, node, lab, mode, step, gl };
+bar(); list(); more(); panel(); if (S.lab) { const saved = S.lab; S.lab = null; keep = saved.keep; mode(true, saved); } else if (S.trip) { const saved = S.trip; S.trip = null; voyage(true, saved); } step(0); $('wait').remove(); requestAnimationFrame(loop);
+window.solar = { S, go, node, lab, trip, voyage, mode, step, gl };
 }

@@ -156,6 +156,7 @@ const Surfaces = (() => {
       { defines: Object.assign({ WARP: warp, DETAIL: detail, EXPO: '.96' }, more) });
     switch (b.like || b.id) {
       case 'hole': return mat(uni('#000'), `void main(){ ${LD} gl_FragColor=vec4(0.,0.,0.,1.);}`);
+      case 'ship': return mat(uni('#fff'), `void main(){ ${LD} gl_FragColor=vec4(1.);}`);
       case 'sun': return mat(uni(b.color), `void main(){ ${LD}
         vec3 p=normalize(vP),v=normalize(camL-vP);float n=fbm(p*7.+vec3(0.,time*.05,time*.03)),g=fbm(p*34.+n*2.-time*.06);
         float mu=max(dot(p,v),0.);float spots=smoothstep(.70,.78,fbm(p*3.4+11.))*smoothstep(.75,.45,abs(p.y));
