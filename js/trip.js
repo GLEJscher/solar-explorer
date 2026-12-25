@@ -23,7 +23,7 @@ const makeTrip = app => {
   function dials() {
     const list = DIALS[phase] || []; $('steer').replaceChildren(); rows = [];
     for (const [title, min, max, step, , set] of list) { const l = document.createElement('label'), s = document.createElement('span'), o = document.createElement('output'), i = document.createElement('input');
-      s.textContent = title; Object.assign(i, { type: 'range', min, max, step }); i.setAttribute('aria-label', title); i.oninput = () => { set(+i.value); update(); }; l.append(s, o, i); $('steer').append(l); rows.push({ o, i }); }
+      s.textContent = title; Object.assign(i, { type: 'range', min, max, step }); i.setAttribute('aria-label', title); i.oninput = () => { hold(); set(+i.value); update(); }; l.append(s, o, i); $('steer').append(l); rows.push({ o, i }); }
     shown = phase;
   }
 
@@ -46,7 +46,9 @@ const makeTrip = app => {
     par = { t: t0 + 60 * DAY, speed: 3, side: byId[id].el[0][0] < 1 ? 180 : 0, up: 0 };
     S.playing = false; $('goal').value = id; app.view(goal().k, 1.05); update(); app.bar();
   }
+  const hold = () => { if (phase === 'fly' && S.playing) { S.playing = false; app.bar(); } }; // 분사를 고르는 동안은 시간을 멈춥니다
   function auto() {
+    hold();
     let ok = null; const R = F.rad(id) * (goal().flyby ? 8 : 1.15);
     try {
       if (phase === 'plan' && best) { const t = t0 + best.a * DAY; ok = F.aim(u => F.launch(F.aimOf(t, u)), best.v, id, t + best.d * DAY, R, goal().flyby); if (ok) par = F.aimOf(t, ok.u); }
@@ -104,7 +106,7 @@ const makeTrip = app => {
     $('tank').style.setProperty('--left', Math.max(0, fuel - use) / budget * 100 + '%'); $('tank').style.setProperty('--use', Math.min(fuel, use) / budget * 100 + '%');
     $('tanktext').textContent = `초속 ${two(fuel)}km` + (use > 5e-5 ? ` 중 ${two(use)}km 사용` : '') + (short ? ' (부족)' : '');
     $('auto').hidden = phase !== 'plan' && phase !== 'fly'; $('fire').hidden = phase === 'won' || phase === 'lost';
-    $('fire').textContent = phase === 'plan' ? '발사' : phase === 'fly' ? '분사' : '궤도 진입'; $('fire').disabled = short || (phase === 'fly' && !next) || (phase === 'plan' && !!r.crash && r.crash.t - par.t < 5 * DAY);
+    $('fire').textContent = phase === 'plan' ? '발사' : phase === 'fly' ? (next ? '분사' : '방향을 고르세요') : '궤도 진입'; $('fire').disabled = short || (phase === 'fly' && !next) || (phase === 'plan' && !!r.crash && r.crash.t - par.t < 5 * DAY);
     $('pass').hidden = phase !== 'arrive';
     const info = [phase === 'plan' ? ['연료가 덜 드는 때', best ? date(t0 + best.a * DAY).slice(0, 7) + ' 무렵' : '찾지 못함'] : ['걸린 시간', `${Math.floor((S.t - begun) / DAY)}일`]];
     if (phase !== 'plan') { const s = F.at(now.path, S.t); info.push(['태양 기준 속도', `초속 ${(len(s.v) * KMS).toFixed(1)}km`], [`${name()}까지`, far(len(sub(s.p, F.pos(id, S.t))))], ['지구까지', far(len(sub(s.p, F.pos('earth', S.t))))]); }

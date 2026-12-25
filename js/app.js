@@ -246,7 +246,7 @@ function bar() {
   $('play').textContent = S.playing ? '멈춤' : '재생'; $('back').setAttribute('aria-pressed', S.back);
   $('speed').max = speeds().length - 1; $('speed').value = S.speed; $('rate').textContent = speeds()[S.speed][1] + (S.back && !lab.on ? ' 거꾸로' : ''); $('speed').setAttribute('aria-valuetext', $('rate').textContent);
   $('nice').setAttribute('aria-pressed', !S.real); $('real').setAttribute('aria-pressed', S.real); 
-  $('hint').hidden = !S.real && !lab.on && !trip.on; if (trip.on) $('hint').textContent = '흰 선은 앞으로 갈 길이에요. 출발 날짜와 속도, 방향을 바꿔 목적지와 만나게 해보세요.'; else if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
+  $('hint').hidden = !S.real && !lab.on && !trip.on; if (trip.on) $('hint').textContent = '흰 선은 앞으로 갈 길이에요. 비행 중에 눈금을 움직이면 시간이 멈추고, 분사하면 다시 날아갑니다.'; else if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
   $('voyage').setAttribute('aria-pressed', trip.on); $('play').disabled = trip.on && !trip.playable(); $('date').disabled = trip.on; $('tour').setAttribute('aria-pressed', !lab.on && !trip.on); $('test').setAttribute('aria-pressed', lab.on);
   $('new').hidden = $('size').hidden = $('back').hidden = $('now').hidden = lab.on || trip.on; $('date').hidden = $('hour').hidden = lab.on; $('lab').hidden = $('age').hidden = !lab.on;
 }
