@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>태양계 탐험기</title>
-<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
+<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 질량, 거리, 물, 공기를 골라 나만의 행성을 만들어 태양계에 넣을 수 있다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#060507;--ink:#f6f1ea;--dim:#b9b0a8;--panel:#17131acc;--line:#ffffff24}
@@ -63,6 +63,10 @@ button:disabled{opacity:.4;cursor:default}
 #age{min-width:7em;text-align:center;font-variant-numeric:tabular-nums}
 #act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}#act label,#act input,#extra{grid-column:1/-1;margin:0}
 #act label{display:flex;justify-content:space-between;margin-bottom:-8px}#mass{width:100%;height:36px;accent-color:var(--ink)}
+#form{margin:0 0 14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}#tolab{grid-column:1/-1}
+#title{height:44px;padding:0 12px;border:0;border-radius:10px;background:#ffffff14}#form select{width:100%}
+#dials{margin:12px 0}#dials label{display:grid;grid-template-columns:auto 1fr;font-size:15px}#dials output{text-align:right;font-variant-numeric:tabular-nums}
+#dials input{grid-column:1/-1;width:100%;height:28px;margin:0 0 4px;accent-color:var(--ink)}#new{background:var(--panel)}#new:hover{background:#3a333f}
 #aim{position:fixed;left:0;top:0;padding:4px 10px;border-radius:8px;background:var(--ink);color:#17131a;font-size:14px;pointer-events:none;white-space:nowrap}
 #toast{position:fixed;left:50%;top:128px;width:max-content;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;pointer-events:none}
 #toast p{margin:0;padding:8px 16px;border-radius:10px;background:var(--ink);color:#17131a;font-weight:500;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;word-break:keep-all}
@@ -75,6 +79,7 @@ button:disabled{opacity:.4;cursor:default}
   #card{right:10px;left:10px;top:auto;bottom:calc(var(--foot,170px) + 6px);width:auto;max-height:46%;padding:12px 16px;border-radius:14px}
   h2{font-size:26px}#text{margin:6px 0 0;font-size:15px;line-height:1.45}
   #act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
+  #card:has(#form:not([hidden])){max-height:36%}#form{margin:8px 0 0}
   #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
   #zoom{display:none}#time label{order:2}
 }
@@ -88,6 +93,7 @@ button:disabled{opacity:.4;cursor:default}
   <h1>태양계 탐험기</h1>
   <div class="seg" role="group" aria-label="모드"><button id="tour">탐험</button><button id="test">중력 실험</button></div>
   <div class="seg" id="size" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
+  <button id="new">행성 만들기</button>
   <p id="hint" role="status" hidden></p>
 </div>
 <section id="card" hidden aria-live="off">
@@ -97,6 +103,11 @@ button:disabled{opacity:.4;cursor:default}
     <label for="mass">질량 <output id="times"></output></label>
     <input id="mass" type="range" step="0.1">
     <button id="halt">멈춰 세우기</button><button id="kill">없애기</button><button id="extra"></button>
+  </div>
+  <div id="form" hidden>
+    <div class="two"><select id="preset" aria-label="예시 행성"></select><input id="title" type="text" maxlength="12" autocomplete="off" aria-label="행성 이름"></div>
+    <div id="dials"></div>
+    <div class="two"><button id="hasring">고리</button><button id="haslife">식물</button><button id="shuffle">무늬 바꾸기</button><button id="drop">없애기</button><button id="tolab">중력 실험에서 돌려 보기</button></div>
   </div>
   <dl id="info"></dl>
 </section>
@@ -121,9 +132,11 @@ button:disabled{opacity:.4;cursor:default}
 <script src="js/data.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/gravity.js"></script>
+<script src="js/planet.js"></script>
 <script src="js/surfaces.js"></script>
 <script src="js/blackhole.js"></script>
 <script src="js/lab.js"></script>
+<script src="js/maker.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

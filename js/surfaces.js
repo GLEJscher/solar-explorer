@@ -60,6 +60,23 @@ const Surfaces = (() => {
       #endif
       return c*(.94+.24*w*DETAIL);}`,
   };
+  // 직접 만든 행성: planet.js가 계산한 기온, 바다 높이, 공기를 받아 그립니다
+  const MADE = `uniform vec3 seed,cA,cB,cC;uniform float gas,T,sea,wet,swing,cloud,haze,life,rough,ring,warp,bands;
+      float ht(vec3 p){float w=.7*fbm(p*2.6+seed);return fbm(p*1.35+seed+w);}
+      float relief(vec3 p){if(gas>.5)return 0.;float h=ht(p);
+        return (smoothstep(sea,sea+.03,h)*(h*.5+fbm(p*11.+seed)*.34)+rough*(craters(p*4.,seed.x)*.4+craters(p*11.,seed.y)*.2))*(1.-haze);}
+      float warmth(vec3 p,float h){return T+swing*(.333-p.y*p.y)-45.*max(h-max(sea,.35),0.);} // 위도와 높이에 따른 기온
+      vec3 surf(vec3 p,inout float spec){
+        if(gas>.5){float w=fbm(p*vec3(4.,9.,4.)+seed+fbm(p*vec3(6.,22.,6.)+seed)*1.3)-.5;float la=p.y+w*warp;
+          float a=vn(vec3(la*bands,seed.xy)),b=vn(vec3(la*bands*2.7,seed.yz));
+          return mix(mix(cA,cB,smoothstep(.2,.65,a)),cC,smoothstep(.5,.85,b)*.8)*(.94+3.*w*warp);}
+        float h=ht(p),n=fbm(p*6.+seed),t=warmth(p,h)+14.*(n-.5),l=smoothstep(sea-.004,sea+.004,h);
+        vec3 g=mix(cA,cB,smoothstep(.3,.68,h+.5*(n-.5)));g=mix(g,cC,smoothstep(.55,.75,fbm(p*3.+seed.zxy)));
+        float moist=smoothstep(.40,.56,fbm(p*2.6+seed.yzx))*smoothstep(262.,276.,t)*(1.-smoothstep(306.,318.,t));
+        g=mix(g,mix(vec3(.10,.23,.09),vec3(.27,.36,.15),n),life*moist);g*=.5+.6*fbm(p*17.+seed);
+        vec3 s=mix(vec3(.05,.25,.36),vec3(.02,.09,.22),smoothstep(0.,.09,sea-h));
+        float ice=(1.-smoothstep(262.,270.,t))*wet;spec=(1.-l)*(1.-ice);
+        return mix(mix(s,g,l),vec3(.90,.94,.97)*(.88+.2*n),ice*mix(.96,.85,l));}`;
   const SHADE = `uniform float hasAir;
   #ifndef EXPO
   #define EXPO 1.12
@@ -77,11 +94,22 @@ const Surfaces = (() => {
     c=mix(c,vec3(.97),cl*.88);
     float town=smoothstep(.60,.76,fbm(p*26.))*smoothstep(.50,.56,land(p))*(1.-smoothstep(.78,.86,abs(p.y)));
     vec3 lights=vec3(1.,.72,.38)*town*(1.-smoothstep(-.16,.02,nl))*(1.-cl*.8)*.85;
+    #elif defined(MADE)
+    vec3 lights=vec3(0.);
+    if(gas<.5){vec3 hv=normalize(sunL+v);c+=spec*pow(max(dot(p,hv),0.),90.)*vec3(.75,.68,.55);
+      float k=smoothstep(1100.,1500.,T),m=ht(p)+.35*(fbm(p*9.+seed+time*.004)-.5),e=1.-smoothstep(.0,.010+.022*k,abs(m-.50));
+      lights=vec3(1.,.36,.08)*k*max(e,1.-smoothstep(.27+.12*k,.33+.12*k,m))*1.1;c*=1.-.6*k;
+      float cl=smoothstep(.76-.42*cloud,.98-.36*cloud,fbm(p*vec3(3.2,5.4,3.2)+seed+fbm(p*4.+time*.004)*1.5+vec3(time*.006,0.,0.)-.25)*1.15)*step(.01,cloud);c=mix(c,vec3(.96),cl*.88);lights*=1.-cl;
+      c=mix(c,mix(vec3(.80,.66,.42),vec3(.95,.87,.68),fbm(p*vec3(3.,8.,3.)+seed)),haze*.96);lights*=1.-haze;}
+    else lights=vec3(.85,.20,.05)*smoothstep(1000.,1900.,T)*(.35+fbm(p*vec3(3.,9.,3.)+seed));
     #else
     vec3 lights=vec3(0.);
     #endif
     #ifdef RINGSHADOW
     if(p.y*sunL.y<0.){vec3 q=p-sunL*(p.y/sunL.y);day*=1.-.78*ringA(length(q));}
+    #endif
+    #ifdef MADE
+    if(ring>.5&&p.y*sunL.y<0.){vec3 q=p-sunL*(p.y/sunL.y);day*=1.-.78*ringA(length(q));}
     #endif
     day*=dim;
     float rim=pow(1.-max(dot(p,v),0.),3.);
@@ -115,7 +143,15 @@ const Surfaces = (() => {
     uranus: ['#8cc9d1', '#9ad5da', '#a5dde0', '#a9e0e2', '#b0e4e5', '#bfeceb'],
     neptune: ['#2f55b0', '#3c66c4', '#4a77d6', '#3f6bcb', '#5583df', '#4672d2', '#3a60bb'],
   };
+  function made() {
+    const u = uni('#fff', null, 1); u.seed = { value: new THREE.Vector3() }; for (const k of ['cA', 'cB', 'cC']) u[k] = { value: new THREE.Color() };
+    for (const k of ['gas', 'T', 'sea', 'wet', 'swing', 'cloud', 'haze', 'life', 'rough', 'ring', 'warp', 'bands']) u[k] = { value: 0 };
+    return mat(u, MADE + SHADE, { defines: { MADE: 1, BUMP: '.07', EXPO: '1.0' } });
+  }
+  function paint(m, b) { const u = m.uniforms, k = b.look; u.tint.value.set(b.air[0]); u.hasAir.value = k.air; u.seed.value.fromArray(k.seed);
+    [u.cA, u.cB, u.cC].forEach((c, i) => c.value.set(k.c[i])); for (const x of ['T', 'sea', 'wet', 'swing', 'cloud', 'haze', 'rough', 'bands']) u[x].value = k[x]; u.gas.value = +k.gas; u.life.value = +k.life; u.ring.value = +k.ring; u.warp.value = k.warp || 0; }
   function body(b) {
+    if (b.look) { const m = made(); paint(m, b); return m; }
     const gas = (warp, detail, more = {}) => mat(uni(b.air ? b.air[0] : b.color, ramp(RAMPS[b.like || b.id]), b.air), KIND.gas + SHADE,
       { defines: Object.assign({ WARP: warp, DETAIL: detail, EXPO: '.96' }, more) });
     switch (b.like || b.id) {
@@ -159,5 +195,5 @@ const Surfaces = (() => {
     g.fillStyle = l; g.fillRect(0, 0, 256, 256);
     return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   }
-  return { NOISE, body, air, rings, glow, soft, shell };
+  return { NOISE, body, paint, air, rings, glow, soft, shell };
 })();
