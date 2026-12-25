@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>태양계 탐험기</title>
+<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감거나 되감고, 보기 좋은 크기와 실제 비율을 오가며 비교한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, planetarium.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#060507;--ink:#f6f1ea;--dim:#b9b0a8;--panel:#17131acc;--line:#ffffff24}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR","Malgun Gothic",sans-serif;overflow:hidden;word-break:keep-all}
+#sky{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#wait{position:fixed;inset:0;display:grid;place-content:center;padding:24px;text-align:center;color:var(--dim)}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#ffffff14;cursor:pointer;white-space:nowrap}
+button:hover{background:#ffffff26}
+button[aria-pressed=true]{background:var(--ink);color:#17131a}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#head{position:fixed;inset:0 0 auto;padding:16px 20px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;pointer-events:none}
+#head>*{pointer-events:auto}
+h1{margin:0;font-size:24px;line-height:1.1;font-weight:700;pointer-events:none}
+.seg{display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--panel)}
+.seg button:not([aria-pressed=true]):not(:hover){background:none}
+#hint{flex-basis:100%;margin:0;color:var(--dim);font-size:14px;pointer-events:none;max-width:calc(100% - 330px)}
+#tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.tag{position:absolute;left:0;top:0;min-height:0;padding:0 5px;background:none;font-size:14px;line-height:20px;text-shadow:0 0 4px #000,0 0 8px #000;pointer-events:auto}
+.tag:hover{background:#ffffff26}
+.tag.dot::before{content:"";position:absolute;left:50%;top:calc(var(--up)*-1);width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--c)}
+#card{position:fixed;right:20px;top:84px;width:300px;max-height:calc(100% - 236px);overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;padding:20px;border-radius:16px;background:var(--panel)}
+#card header{display:flex;align-items:center;justify-content:space-between}
+h2{margin:0;font-size:36px;line-height:1.05}
+#text{margin:12px 0 16px}
+dl{display:grid;grid-template-columns:auto 1fr;margin:0;font-size:15px}
+dt,dd{margin:0;padding:7px 0;border-top:1px solid var(--line)}
+dt{color:var(--dim);padding-right:14px}
+dd{text-align:right;font-variant-numeric:tabular-nums}
+#more{display:none}
+#foot{position:fixed;inset:auto 0 0;padding:0 20px 16px;display:grid;gap:10px;justify-items:center;pointer-events:none}
+#foot>*{pointer-events:auto;max-width:100%;background:var(--panel);border-radius:14px}
+#nav{position:relative;display:flex;gap:2px;overflow-x:auto;padding:5px;scrollbar-width:none}
+#nav button{flex:none;display:flex;align-items:center;gap:8px;padding:0 12px}
+#nav button:not([aria-pressed=true]):not(:hover){background:none}
+#nav i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 32% 30%,var(--c),color-mix(in srgb,var(--c) 35%,#000));flex:none}
+#nav .all{background:none;border:2px solid currentColor}
+#nav .saturn{box-shadow:0 0 0 2px #17131a,0 0 0 3.5px var(--c)}
+#nav .moon{scale:.7}
+#time{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px;padding:6px 10px}
+#time label{display:flex;align-items:center;gap:10px}
+#speed{width:150px;height:44px;margin:0;accent-color:var(--ink)}
+#rate{width:9.6em;font-size:15px}
+#date{height:44px;width:116px;padding:0 10px;text-align:center;border:0;border-radius:10px;background:#ffffff14;font-variant-numeric:tabular-nums}
+#hour{width:3em;font-variant-numeric:tabular-nums}
+#hour:empty{display:none}
+#play{min-width:66px}
+#zoom{display:flex;gap:4px}#zoom button{width:44px;padding:0;font-size:20px}
+@media(max-width:860px){
+  #head{padding:12px 16px}h1{font-size:20px}.seg button{padding:0 10px;font-size:15px}
+  #hint{max-width:none;font-size:13px}
+  #foot{padding:0 10px 10px;gap:6px}
+  #card{right:10px;left:10px;top:auto;bottom:calc(var(--foot,170px) + 6px);width:auto;max-height:46%;padding:12px 16px;border-radius:14px}
+  h2{font-size:26px}#text{margin:6px 0 0;font-size:15px;line-height:1.45}
+  #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
+  #zoom{display:none}#time label{order:2}
+}
+@media(max-width:480px){#speed{width:110px}#rate{width:8em;font-size:14px}#time{padding:6px}#time button{padding:0 11px}#hour{display:none}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-label="3D 태양계. 끌어서 돌리고, 휠이나 두 손가락으로 확대하고, 천체를 눌러 이동합니다."></canvas>
+<div id="tags"></div>
+<div id="head">
+  <h1>태양계 탐험기</h1>
+  <div class="seg" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
+  <p id="hint" hidden>크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.</p>
+</div>
+<section id="card" hidden aria-live="off">
+  <header><h2 id="name"></h2><button id="more" aria-controls="info">자세히</button></header>
+  <p id="text"></p>
+  <dl id="info"></dl>
+</section>
+<div id="foot">
+  <div id="nav" role="group" aria-label="천체로 이동"></div>
+  <div id="time" role="group" aria-label="시간 조절">
+    <button id="back">되감기</button><button id="play">멈춤</button>
+    <label><input id="speed" type="range" min="0" max="5" step="1" aria-label="시간 속도"><span id="rate"></span></label>
+    <input id="date" type="text" inputmode="numeric" autocomplete="off" aria-label="날짜, 예: 1969-07-20" title="날짜를 입력하고 Enter"><span id="hour"></span><button id="now">지금</button>
+    <span id="zoom"><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">+</button></span>
+  </div>
+</div>
+<div id="wait">우주를 펼치는 중이에요</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/surfaces.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
