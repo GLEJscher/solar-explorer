@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>태양계 탐험기</title>
-<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 질량, 거리, 물, 공기를 골라 나만의 행성을 만들어 태양계에 넣을 수 있다. 우주선 임무에서는 출발 날짜와 속도를 골라 화성, 금성, 목성까지 날아간다. 태양계 바깥에는 단서를 따라 찾아가는 숨은 블랙홀이 있다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
+<meta name="claude:search" content="브라우저에서 돌려 보는 3D 태양계 시뮬레이션. 태양, 행성 8개, 달을 클릭해 날아가고, 시간을 빨리 감고, 실제 비율과 비교한다. 질량, 거리, 물, 공기를 골라 나만의 행성을 만들어 태양계에 넣을 수 있다. 우주선 임무에서는 출발 날짜와 속도를 골라 화성, 금성, 목성까지 날아간다. 태양계 바깥에는 단서를 따라 찾아가는 숨은 블랙홀이 있다. 은하 모드에서는 우리은하와 안드로메다가 부딪쳐 나선 꼬리를 만들며 합쳐진다. 중력 실험 모드에서는 별, 행성, 블랙홀을 던져 넣고 없애며 궤도가 어떻게 바뀌는지 본다. 무거운 별은 초신성으로 폭발하고, 블랙홀은 가스 원반과 함께 주변의 빛을 휘게 한다. 검은 우주를 배경으로 셰이더로 그린 행성과 토성 고리, 궤도선이 보인다. Interactive 3D solar system explorer, orrery, N-body gravity sandbox.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#060507;--ink:#f6f1ea;--dim:#b9b0a8;--panel:#17131acc;--line:#ffffff24}
@@ -25,7 +25,7 @@ h1{margin:0;font-size:24px;line-height:1.1;font-weight:700;pointer-events:none}
 .seg{display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--panel)}
 .seg button:not([aria-pressed=true]):not(:hover){background:none}
 #hint{flex-basis:100%;margin:0;color:var(--dim);font-size:14px;pointer-events:none;max-width:calc(100% - 330px)}
-#tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#tags,#gtags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 .tag{position:absolute;left:0;top:0;min-height:0;padding:0 5px;background:none;font-size:14px;line-height:20px;text-shadow:0 0 4px #000,0 0 8px #000;pointer-events:auto}
 .tag:hover{background:#ffffff26}
 .tag.dot::before{content:"";position:absolute;left:50%;top:calc(var(--up)*-1);width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--c)}
@@ -70,7 +70,7 @@ button:disabled{opacity:.4;cursor:default}
 .dials{margin:12px 0}.dials label{display:grid;grid-template-columns:auto 1fr;font-size:15px}.dials output{text-align:right;font-variant-numeric:tabular-nums}
 .dials input{grid-column:1/-1;width:100%;height:28px;margin:0 0 4px;accent-color:var(--ink)}#new{background:var(--panel)}#new:hover{background:#3a333f}
 #clue{background:var(--panel)}#seek{width:100%;margin:0 0 14px;background:var(--ink);color:#17131a}
-#fly{margin:0 0 14px}#fly select{width:100%}#fire:not(:disabled){background:var(--ink);color:#17131a}
+#fly,#gal{margin:0 0 14px}#fly select,#gal select{width:100%}#gal .two{margin-top:8px}#fire:not(:disabled){background:var(--ink);color:#17131a}
 .fuel{display:grid;grid-template-columns:auto 1fr;margin:12px 0;font-size:15px}.fuel output{text-align:right;font-variant-numeric:tabular-nums}
 #tank{grid-column:1/-1;height:8px;margin-top:4px;border-radius:4px;background:linear-gradient(90deg,var(--ink) var(--left),#ff8d6b 0 calc(var(--left) + var(--use)),#ffffff24 0)}
 #aim{position:fixed;left:0;top:0;padding:4px 10px;border-radius:8px;background:var(--ink);color:#17131a;font-size:14px;pointer-events:none;white-space:nowrap}
@@ -85,7 +85,7 @@ button:disabled{opacity:.4;cursor:default}
   #card{right:10px;left:10px;top:auto;bottom:calc(var(--foot,170px) + 6px);width:auto;max-height:46%;padding:12px 16px;border-radius:14px}
   h2{font-size:26px}#text{margin:6px 0 0;font-size:15px;line-height:1.45}
   #seek{margin:8px 0 0}#act{margin:8px 0 0}#act input{height:30px}#toast{top:150px}
-  #card:has(#form:not([hidden])),#card:has(#fly:not([hidden])){max-height:38%}#form,#fly{margin:8px 0 0}
+  #card:has(#form:not([hidden])),#card:has(#fly:not([hidden])),#card:has(#gal:not([hidden])){max-height:38%}#form,#fly,#gal{margin:8px 0 0}
   #more{display:block}dl{display:none}.open dl{display:grid;margin-top:10px}
   #zoom{display:none}#time label{order:2}#sound{order:3}
 }
@@ -95,9 +95,10 @@ button:disabled{opacity:.4;cursor:default}
 <body>
 <canvas id="sky" aria-label="3D 태양계. 끌어서 돌리고, 휠이나 두 손가락으로 확대하고, 천체를 눌러 이동합니다."></canvas>
 <div id="tags"></div>
+<div id="gtags"></div>
 <div id="head">
   <h1>태양계 탐험기</h1>
-  <div class="seg" role="group" aria-label="모드"><button id="tour">탐험</button><button id="test">중력 실험</button><button id="voyage">우주선</button></div>
+  <div class="seg" role="group" aria-label="모드"><button id="tour">탐험</button><button id="test">중력 실험</button><button id="voyage">우주선</button><button id="cosmos">은하</button></div>
   <div class="seg" id="size" role="group" aria-label="크기 표시"><button id="nice">보기 좋은 크기</button><button id="real">실제 비율</button></div>
   <button id="new">행성 만들기</button>
   <p id="hint" role="status" hidden></p>
@@ -116,6 +117,11 @@ button:disabled{opacity:.4;cursor:default}
     <div class="two"><select id="preset" aria-label="예시 행성"></select><input id="title" type="text" maxlength="12" autocomplete="off" aria-label="행성 이름"></div>
     <div id="dials" class="dials"></div>
     <div class="two"><button id="hasring">고리</button><button id="haslife">식물</button><button id="shuffle">무늬 바꾸기</button><button id="drop">없애기</button><button id="tolab">중력 실험에서 돌려 보기</button></div>
+  </div>
+  <div id="gal" hidden>
+    <select id="gscene" aria-label="은하 충돌 장면"></select>
+    <div class="two"><button id="gagain">처음부터</button><button id="gtint" title="어느 은하에서 온 별인지 색으로 구분">별의 고향 보기</button></div>
+    <div id="gdials" class="dials"></div>
   </div>
   <div id="fly" hidden>
     <select id="goal" aria-label="임무"></select>
@@ -149,12 +155,14 @@ button:disabled{opacity:.4;cursor:default}
 <script src="js/gravity.js"></script>
 <script src="js/planet.js"></script>
 <script src="js/flight.js"></script>
+<script src="js/galaxy.js"></script>
 <script src="js/surfaces.js"></script>
 <script src="js/blackhole.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/maker.js"></script>
 <script src="js/secret.js"></script>
 <script src="js/trip.js"></script>
+<script src="js/cosmos.js"></script>
 <script src="js/music.js"></script>
 <script src="js/app.js"></script>
 </body>

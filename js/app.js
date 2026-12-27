@@ -19,11 +19,11 @@ const size = id => id === 'all' ? reach(30) : radius(byId[id]);
 // ── 상태
 const LAB_SPEEDS = [[.1, '10배 느리게'], [1, '실시간'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [7889400, '1초에 석 달'], [31557600, '1초에 1년'], [315576000, '1초에 10년']];
 const DEEP_SPEEDS = [[1, '실시간'], [60, '1초에 1분'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [31557600, '1초에 1년'], [315576000, '1초에 10년']];
-const speeds = () => lab.on ? LAB_SPEEDS : trip.on && trip.deep ? DEEP_SPEEDS : SPEEDS;
+const speeds = () => cosmos.on ? cosmos.SPEEDS : lab.on ? LAB_SPEEDS : trip.on && trip.deep ? DEEP_SPEEDS : SPEEDS;
 const SPEEDS = [[1, '실시간'], [3600, '1초에 1시간'], [86400, '1초에 하루'], [604800, '1초에 1주'], [2592000, '1초에 한 달'], [31557600, '1초에 1년']];
 const MIN = Date.UTC(1000, 0, 1), MAX = Date.UTC(3000, 0, 1);
-const S = Object.assign({ t: Date.now(), playing: !calm, back: false, speed: 3, real: false, focus: 'all', k: 1.75, yaw: -1.2, pitch: 0.62, open: false, lab: null, trip: null, made: null, found: false, visited: false }, window.claude?.hot?.data);
-window.claude?.hot?.snapshot?.(() => ({ ...S, made: maker.save(), trip: trip.on ? { ...trip.save(), stay } : null, lab: lab.save(keep) }));
+const S = Object.assign({ t: Date.now(), playing: !calm, back: false, speed: 3, real: false, focus: 'all', k: 1.75, yaw: -1.2, pitch: 0.62, open: false, lab: null, trip: null, gal: null, made: null, found: false, visited: false }, window.claude?.hot?.data);
+window.claude?.hot?.snapshot?.(() => ({ ...S, made: maker.save(), gal: cosmos.on ? { ...cosmos.save(), stay } : null, trip: trip.on ? { ...trip.save(), stay } : null, lab: lab.save(keep) }));
 blend = S.real ? 1 : 0;
 let moonT = S.t;
 
@@ -103,6 +103,7 @@ if (S.focus !== 'all' && !byId[S.focus] && !S.lab && !S.trip) S.focus = 'all';
 let flight = null, morph = null;
 let deep = false; // 해왕성 너머까지 보이게 축소했는지
 function go(id, k) {
+  if (cosmos.on) return;
   if (id === 'dark' && !S.found) { secret.find(); lab.toast('숨은 블랙홀을 찾았어요!'); list(); bar(); }
   if (lab.on || trip.on) k ??= clamp(S.k * size(S.focus) / size(id), 1e-8, 1e16); // 실험 중에는 보던 배율을 유지합니다
   if (trip.on && id === 'all' && k * size(id) < 400) k = trip.wide();
@@ -123,6 +124,7 @@ const center = new V3(); let lastLon = null, lastId = null;
 
 // ── 매 프레임
 function step(dt) {
+  if (cosmos.on) return cosmos.step(dt);
   const rate = S.playing && !lab.aiming ? speeds()[S.speed][0] * (S.back && !lab.on && !trip.on ? -1 : 1) : 0;
   if (lab.on) lab.tick(rate * dt / 86400, dt); else if (trip.on) trip.advance(rate * dt * 1000, dt); else S.t += rate * dt * 1000;
   if (!lab.on) if (S.t <= MIN || S.t >= MAX) { S.t = clamp(S.t, MIN, MAX); if (S.playing) { S.playing = false; bar(); } }
@@ -228,6 +230,7 @@ function tags() {
 // ── 화면 글자
 const km = n => Math.round(n).toLocaleString('ko-KR');
 function panel() {
+  $('gal').hidden = !cosmos.on; if (cosmos.on) { $('card').hidden = $('text').hidden = false; $('act').hidden = $('form').hidden = $('fly').hidden = $('seek').hidden = true; cosmos.render(); layout(); return; }
   $('fly').hidden = !trip.on; $('seek').hidden = lab.on || !(trip.on ? trip.here() : S.focus === 'dark' && !S.visited); $('seek').textContent = trip.on ? '블랙홀 코앞에서 보기' : '우주선 보내기';
   if (trip.on) { $('card').hidden = $('text').hidden = false; $('act').hidden = $('form').hidden = true; trip.render(); layout(); return; }
   const b = byId[S.focus], box = $('info'); $('card').hidden = !b; layout();
@@ -242,6 +245,7 @@ function panel() {
   live();
 }
 function live() {
+  if (cosmos.on) return cosmos.live();
   if (lab.on) return lab.live(); if (trip.on && trip.playable()) trip.render();
   const n = node[S.focus];
   if (n?.r && $('far')) { const m = n.r * 8.316746; $('far').textContent = `${Math.round(n.r * 14959.78707).toLocaleString('ko-KR')}만 km`;
@@ -258,6 +262,7 @@ function bar() {
   $('hint').hidden = !S.real && !lab.on && !trip.on && !deep; $('clue').hidden = !deep || S.found || trip.on; if (trip.on) $('hint').textContent = '흰 선은 앞으로 갈 길이에요. 비행 중에 눈금을 움직이면 시간이 멈추고, 분사하면 다시 날아갑니다.'; else if (deep) $('hint').textContent = S.focus === 'dark' ? (S.visited ? '가까이 확대할수록 별빛이 크게 휘고, 그곳의 시간은 느리게 흘러요.' : '너무 멀어서 자세히 볼 수 없어요. 우주선을 보내면 가까이에서 볼 수 있습니다.') : S.found ? '파란 선은 실제로 발견된 먼 얼음 천체들의 궤도예요. 숨은 블랙홀은 상상으로 넣은 천체이고, 잘 보이게 크게 키워 그렸습니다.' : '파란 선은 실제로 발견된 먼 얼음 천체들의 궤도예요. 모두 한쪽으로 길게 쏠려 있죠? 반대편 어둠 속에서 별빛이 둥글게 휘는 곳을 찾아 눌러 보세요.'; else if (!lab.on) $('hint').textContent = '크기와 거리 모두 실제 비율이에요. 행성이 점보다 작아 이름표로 위치를 표시합니다.';
   $('voyage').setAttribute('aria-pressed', trip.on); $('play').disabled = trip.on && !trip.playable(); $('date').disabled = trip.on; $('tour').setAttribute('aria-pressed', !lab.on && !trip.on); $('test').setAttribute('aria-pressed', lab.on);
   $('new').hidden = $('size').hidden = $('back').hidden = $('now').hidden = lab.on || trip.on; $('date').hidden = $('hour').hidden = lab.on; $('lab').hidden = $('age').hidden = !lab.on;
+  $('cosmos').setAttribute('aria-pressed', cosmos.on); $('nav').hidden = $('tags').hidden = cosmos.on; if (cosmos.on) { $('tour').setAttribute('aria-pressed', false); $('new').hidden = $('size').hidden = $('back').hidden = $('now').hidden = $('date').hidden = $('hour').hidden = $('lab').hidden = $('clue').hidden = true; $('age').hidden = $('hint').hidden = false; $('hint').textContent = '빛점은 별 하나가 아니라 수많은 별의 무리예요. 끌어서 돌리고 확대해 보세요.'; }
 }
 let IDS;
 function list() { IDS = ['all', ...nodes.filter(n => !n.b.dark || S.found).map(n => n.b.id)]; $('nav').replaceChildren(...IDS.map(id => { const e = document.createElement('button'), i = document.createElement('i'), b = byId[id]; e.dataset.id = id; i.className = b?.look?.ring ? 'saturn' : id; if (b) i.style.setProperty('--c', b.color); e.append(i, b ? b.name : '전체'); e.onclick = () => go(id); return e; })); nav(); }
@@ -275,7 +280,7 @@ $('nice').onclick = () => scale(false); $('real').onclick = () => scale(true);
 $('more').onclick = () => { S.open = !S.open; more(); };
 function more() { $('card').classList.toggle('open', S.open); $('more').textContent = S.open ? '접기' : '자세히'; $('more').setAttribute('aria-expanded', S.open); layout(); }
 
-const zoom = f => { if (flight) return; S.k = clamp(S.k * f, lab.on && lab.closest() ? lab.closest() / size(S.focus) : S.focus === 'all' ? (lab.on || trip.on ? 1e-8 : .12) : S.focus === 'dark' && !S.visited && !trip.on ? 60 : 1.35, reach(30) * lerp(11, 60, blend) / size(S.focus)); };
+const zoom = f => { if (cosmos.on) return cosmos.zoom(f); if (flight) return; S.k = clamp(S.k * f, lab.on && lab.closest() ? lab.closest() / size(S.focus) : S.focus === 'all' ? (lab.on || trip.on ? 1e-8 : .12) : S.focus === 'dark' && !S.visited && !trip.on ? 60 : 1.35, reach(30) * lerp(11, 60, blend) / size(S.focus)); };
 const turn = (dx, dy) => { const c = flight || S; c.yaw -= dx * .0055; c.pitch = clamp(c.pitch + dy * .0055, -1.5, 1.5); };
 const el = $('sky'), ptr = new Map(); let moved = 0, pinch = 0;
 el.oncontextmenu = e => e.preventDefault();
@@ -289,7 +294,7 @@ el.onpointermove = e => {
 el.onpointerup = e => { ptr.delete(e.pointerId); pinch = 0; if (lab.aiming) return lab.up(); if (moved <= 5 && !lab.tool) { const n = pick(e.clientX, e.clientY); if (n) go(n.b.id); } };
 el.onpointercancel = e => { lab.cancel(); ptr.delete(e.pointerId); pinch = 0; };
 el.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0012)); }, { passive: false });
-function pick(x, y) { let best = null, bd = 1e9; for (const n of nodes) if (n.seen || n.px >= 60) { const d = Math.hypot(x - n.sx, y - n.sy) - Math.max(n.px, n.b.dark && !S.found ? 44 : 14); if (d < 0 && d < bd) { bd = d; best = n; } } return best; }
+function pick(x, y) { if (cosmos.on) return null; let best = null, bd = 1e9; for (const n of nodes) if (n.seen || n.px >= 60) { const d = Math.hypot(x - n.sx, y - n.sy) - Math.max(n.px, n.b.dark && !S.found ? 44 : 14); if (d < 0 && d < bd) { bd = d; best = n; } } return best; }
 $('music').onclick = () => { const on = Music.set(!Music.on); $('music').setAttribute('aria-pressed', on); $('volume').hidden = !on; };
 $('volume').value = Music.vol * 100; $('volume').oninput = e => { Music.volume(e.target.value / 100); e.target.setAttribute('aria-valuetext', `${e.target.value}%`); };
 $('in').onclick = () => zoom(.7); $('out').onclick = () => zoom(1.43);
@@ -322,14 +327,21 @@ const lab = makeLab({ S, $, node, nodes, byId, scene, cam, toView, AU, N, V3, cl
   view(k, pitch) { flight = null; S.focus = 'all'; S.k = k * (W < H ? 1.5 : 1); if (pitch) S.pitch = pitch; } });
 let stay = null;
 function voyage(on, saved) {
-  if (on === trip.on) return; if (on) mode(false);
+  if (on) space(false); if (on === trip.on) return; if (on) mode(false);
   flight = morph = null;
   if (on) { stay = saved?.stay || { t: S.t, k: S.k, focus: S.focus, speed: S.speed, pitch: S.pitch, playing: S.playing, back: S.back }; S.back = false; blend = 1; trip.enter(saved); }
   else { trip.leave(); Object.assign(S, stay); stay = null; blend = S.real ? 1 : 0; moonT = S.t; $('text').textContent = ''; }
   bar(); list(); panel(); live();
 }
+function space(on, saved) { // 은하 충돌
+  if (on === cosmos.on) return; if (on) { voyage(false); mode(false); }
+  flight = morph = null;
+  if (on) { stay = saved?.stay || { k: S.k, focus: S.focus, speed: S.speed, yaw: S.yaw, pitch: S.pitch, playing: S.playing, back: S.back }; S.back = false; cosmos.enter(saved); }
+  else { cosmos.leave(); Object.assign(S, stay); stay = null; blend = S.real ? 1 : 0; $('text').textContent = ''; }
+  bar(); list(); panel(); live();
+}
 function mode(on, saved) {
-  if (on) voyage(false);
+  if (on) { space(false); voyage(false); }
   if (on === lab.on) return;
   flight = morph = null;
   if (on) { keep ??= { t: S.t, k: S.k, focus: S.focus, speed: S.speed, pitch: S.pitch }; blend = 1; lab.enter(saved); }
@@ -337,10 +349,11 @@ function mode(on, saved) {
   bar(); list(); panel(); live();
 }
 const secret = makeSecret({ S, $, scene, cam, toView, reach, size: () => [W, H], floor: () => floor, roof: () => roof });
+const cosmos = makeCosmos({ S, $, gl, cam, calm, size: () => [W, H], floor: () => floor, roof: () => roof, bar, panel });
 const trip = makeTrip({ S, secret, near: () => S.focus === 'dark' ? cam.position.length() / radius(DARK) * 2.598 : Infinity, rate: x => { S.speed = Math.max(0, speeds().findIndex(s => s[0] === x)); }, $, scene, cam, toView, AU, node, byId, addNode, dropNode, bar, panel, go: (id, k) => go(id, k), size: () => [W, H], floor: () => floor, toast: t => lab.toast(t),
   view(k, pitch) { flight = null; S.focus = 'all'; S.k = k * (W < H ? 1.7 : 1); S.pitch = pitch; nav(); } });
 $('clue').onclick = () => go('dark'); $('seek').onclick = () => { if (trip.on) go('dark', 9); else { voyage(true); trip.choose('dark'); } };
-$('voyage').onclick = () => voyage(true); $('tour').onclick = () => { voyage(false); mode(false); }; $('test').onclick = () => mode(true);
+$('voyage').onclick = () => voyage(true); $('cosmos').onclick = () => space(true); $('tour').onclick = () => { space(false); voyage(false); mode(false); }; $('test').onclick = () => mode(true);
 
 let last = performance.now(), clock = 0, tick = 0;
 function loop(now) {
@@ -351,6 +364,6 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 if (!window.claude?.hot?.data && W < H) S.k = 2.5;
-bar(); list(); more(); panel(); if (S.lab) { const saved = S.lab; S.lab = null; keep = saved.keep; mode(true, saved); } else if (S.trip) { const saved = S.trip; S.trip = null; voyage(true, saved); } step(0); $('wait').remove(); requestAnimationFrame(loop);
-window.solar = { S, go, node, lab, trip, voyage, mode, step, gl };
+bar(); list(); more(); panel(); if (S.lab) { const saved = S.lab; S.lab = null; keep = saved.keep; mode(true, saved); } else if (S.gal) { const saved = S.gal; S.gal = null; space(true, saved); } else if (S.trip) { const saved = S.trip; S.trip = null; voyage(true, saved); } step(0); $('wait').remove(); requestAnimationFrame(loop);
+window.solar = { S, go, node, lab, trip, voyage, mode, space, cosmos, step, gl };
 }
